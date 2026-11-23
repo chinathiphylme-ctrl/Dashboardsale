@@ -3956,6 +3956,14 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
     <span class="hint">Export ลูกค้า/ชีตโทร • ใบปะหน้า MC • Export Transaction • สรุปยอดขายส่งทีม • อัปโหลด/ลบไฟล์ • ออเดอร์ยกเลิก <span class="caret">▾</span></span>
   </button>
   <div id="backendBody" class="collapsed">
+<details id="metaAdsCard" style="margin:16px 0;padding:16px;border:1px solid var(--border);border-radius:16px;background:var(--surface-1)">
+<summary style="cursor:pointer;font-weight:700">นำเข้าไฟล์ Ads Manager (CSV) — แยกเพจ + แยกสินค้าอัตโนมัติ</summary>
+<p class="card-sub">Ads Manager → แท็บ <b>"โฆษณา"</b> → ไม่ติ๊กแคมเปญใด / ไม่มีตัวกรอง → เลือกวัน และแบ่งตาม <b>"วัน"</b> → คอลัมน์ต้องมี ชื่อแคมเปญ · ชื่อชุดโฆษณา · ชื่อโฆษณา → Export เป็น CSV<br>
+ไฟล์เดียวเติมทั้ง Ads รายเพจ (ค่าแอด + ยอดทัก) และ Ads แยกสินค้า • วันเดิมถูกแทนด้วยตัวเลขล่าสุด ไม่บวกซ้ำ • ยอดใน Ads Manager ยังขยับหลังจบวัน แนะนำนำเข้าย้อนหลัง 3 วันทุกเช้า</p>
+<input type="file" id="metaAdsFile" accept=".csv,text/csv" onchange="metaAdsLoad(this)">
+<div id="metaAdsMessage" role="status" style="margin:12px 0;white-space:pre-wrap"></div><div id="metaAdsFix"></div><div id="metaAdsPreview" class="heat-scroll"></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn primary" id="metaAdsSave" onclick="metaAdsSave()" disabled="">บันทึกทั้งรายเพจและแยกสินค้า</button></div>
+<p class="card-sub">บันทึกในเบราว์เซอร์นี้ก่อน — กด "บันทึกลง Database" เพื่อให้ทุกคนเห็น</p></details>
 <details id="adsInputCard" style="margin:16px 0;padding:16px;border:1px solid var(--border);border-radius:16px;background:var(--surface-1)">
 <summary style="cursor:pointer;font-weight:700">นำเข้ารายงานต้นทุน Ads จาก LINE</summary>
 <p class="card-sub">วางรายงานได้หลายวัน • วันที่ 69 = พ.ศ. 2569 • เพจและวันเดิมจะถูกแทนที่ ไม่บวกซ้ำ</p>
@@ -12230,6 +12238,7 @@ const PRODUCT_ADS_ITEMS = [
   {key:'EVOO(ซ)',    label:'น้ำมันมะกอก (ซ)',     skus:['HM-PEVO-01'], color:'var(--series-4)'},   // Pocket EVOO (9 พ.ย. 69)
   {key:'D3K2',       label:'D3 + K2',            skus:['HM-D3K2-01'], color:'var(--series-6)'},   // 9 พ.ย. 69
   {key:'Fiber',      label:'Fiber',              skus:[], color:'var(--series-8)'},
+  {key:'การรับรู้',   label:'การรับรู้',           skus:[], color:'var(--text-muted)'},   // 23 พ.ย. 69: แคมเปญรับรู้ เช่น HYLME is Hiring (คอลัมน์สุดท้ายในชีต)
 ];
 /* ลำดับด้านบน = ลำดับคอลัมน์ในชีต "Ads SpendProduct" (14 พ.ย. 69) — ใช้ตอนวางตารางโดยไม่มีหัวตาราง
    เดิม Fiber อยู่ก่อน EVOO(ซ)/D3K2 แต่ในชีต Fiber อยู่ท้ายสุด -> วางแบบไม่มีหัว ค่าของ EVOO(ซ) ไปลง Fiber, D3K2 ไปลง EVOO(ซ) */
@@ -12298,6 +12307,125 @@ function prodAdsSave(){
  if(DATA)renderChannelHeatmap();else prodAdsHistory();
 }
 function prodAdsHistory(){const el=document.getElementById('prodAdsHistory');if(el)el.replaceChildren(prodAdsPivot(productAdsRecords));}
+
+/* ---- นำเข้าไฟล์ CSV จาก Meta Ads Manager (owner 23 พ.ย. 69 — รับงานชีต Ads ต่อ อยากให้เป็นอัตโนมัติ) ----
+   export แท็บ "โฆษณา" แบ่งตามวัน มีคอลัมน์ ชื่อแคมเปญ / ชื่อชุดโฆษณา / ชื่อโฆษณา / จำนวนเงินที่ใช้จ่ายไป (THB)
+   ไฟล์เดียวเติมทั้ง Ads รายเพจ (ค่าแอด + ยอดทัก = การสนทนาผ่านการส่งข้อความที่เริ่มขึ้น) และ Ads แยกสินค้า
+   กติกาหามาจากชีตที่เจ้าของทำเอง 1–22 พ.ย. 69: ตรงทุกวัน ยกเว้นวันที่จดก่อนยอดนิ่ง และ 5/11 ที่ชีตสลับ GABA/Mag
+   - Hiring = การรับรู้ · Pre-Order + ชื่อสินค้า = สินค้านั้น · Pre-Order รวม (365D) = ดูชื่อโฆษณา/ชุดโฆษณา
+   - 3+1 = ครึ่ง Daily Oils ครึ่ง Gluta · EVOO/Olive = EVOO(ข) · ไม่มีชื่อสินค้า (ภาพเปิดขาย คลิปรีวิว ฯลฯ) = Daily Oils
+   - เพจ = "เพจ xxx" ในชื่อแคมเปญ · แคมเปญที่ไม่บอกเพจ ให้คนนำเข้าเลือกครั้งเดียวแล้วจำไว้ (ไม่เดา) */
+const META_ADS_PAGE_FIXED = {'HYLME is Hiring | Marketing Manager':'ไขมัน'};   // ชื่อไม่บอกเพจ — ในชีตเจ้าของลงเพจไขมัน
+const META_ADS_PAGE_KEY = 'hylme_meta_ads_page_map_v1';
+function metaCsvParse(text){
+ const s=String(text||'').replace(/^\uFEFF/,''),rows=[];let row=[],cell='',q=false;
+ for(let i=0;i<s.length;i++){const ch=s[i];
+  if(q){if(ch==='"'){if(s[i+1]==='"'){cell+='"';i++;}else q=false;}else cell+=ch;continue;}
+  if(ch==='"')q=true;else if(ch===','){row.push(cell);cell='';}
+  else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&s[i+1]==='\n')i++;row.push(cell);rows.push(row);row=[];cell='';}
+  else cell+=ch;}
+ if(cell!==''||row.length){row.push(cell);rows.push(row);}
+ return rows.filter(r=>r.some(c=>String(c).trim()!==''));
+}
+function metaAdProduct(text){const t=String(text||'').toLowerCase();
+ if(/gaba|กาบา/.test(t))return 'GABA';
+ if(/magnesium|\bmag\b|แมกนี/.test(t))return 'Mag 60';
+ if(/ซอง|pocket/.test(t))return 'EVOO(ซ)';
+ if(/d3\s*\+?\s*k2/.test(t))return 'D3K2';
+ return null;}
+// -> {parts:[[สินค้า, สัดส่วน]], rule} · ชื่อโฆษณา/ชุดโฆษณาใช้เฉพาะแคมเปญพรีออเดอร์ที่รวมหลายสินค้า
+function metaAdsSplitRow(camp,adset,ad){
+ const c=String(camp||'').toLowerCase();
+ if(/hiring/.test(c))return {parts:[['การรับรู้',1]],rule:'hiring'};
+ if(/pre[\s-]?order/.test(c)){const p=metaAdProduct(c)||metaAdProduct(ad)||metaAdProduct(adset);return p?{parts:[[p,1]],rule:'preorder'}:{parts:[],rule:'unknown'};}
+ if(/3\s*\+\s*1/.test(c))return {parts:[['Daily Oils',.5],['Gluta',.5]],rule:'promo'};
+ if(/gluta|กลูต้า/.test(c))return {parts:[['Gluta',1]],rule:'gluta'};
+ if(/mag(nesium)?\s*30|glycinate/.test(c))return {parts:[['Mag 30',1]],rule:'mag30'};
+ if(/fiber|ไฟเบอร์/.test(c))return {parts:[['Fiber',1]],rule:'fiber'};
+ if(/pocket|ซอง/.test(c))return {parts:[['EVOO(ซ)',1]],rule:'evoo-s'};
+ if(/evoo|olive/.test(c))return {parts:[['EVOO(ข)',1]],rule:'evoo'};
+ return {parts:[['Daily Oils',1]],rule:/daily/.test(c)?'daily':'default'};
+}
+function metaAdsPageOf(camp,map){const c=String(camp||'').trim();
+ if(map&&map[c])return map[c];if(META_ADS_PAGE_FIXED[c])return META_ADS_PAGE_FIXED[c];
+ const m=c.match(/เพจ\s*(ไขมัน|นอน|ผิว|Hylme)/i);
+ return m?Object.keys(ADS_CHANNELS).find(p=>p.toLowerCase()===m[1].toLowerCase())||null:null;}
+// -> {dates, total:{date:฿}, productRows:[{date,product,cost}], pageRows:[{date,page,cost,inq}], defaults, unknownPage, unknownProd, errors}
+function metaAdsBuild(text,pageMap){
+ const rows=metaCsvParse(text);if(rows.length<2)throw new Error('ไฟล์ว่าง หรือไม่ใช่ไฟล์ CSV จาก Ads Manager');
+ const H=rows[0].map(h=>String(h).trim()),col=n=>H.indexOf(n);
+ const need={start:'เริ่มการรายงาน',end:'สิ้นสุดการรายงาน',camp:'ชื่อแคมเปญ',ad:'ชื่อโฆษณา',spend:'จำนวนเงินที่ใช้จ่ายไป (THB)'},ix={},miss=[];
+ for(const k in need){ix[k]=col(need[k]);if(ix[k]<0)miss.push(need[k]);}
+ if(miss.length)throw new Error('ไฟล์ไม่มีคอลัมน์: '+miss.join(', ')+'\nexport จากแท็บ "โฆษณา" และเพิ่มคอลัมน์ ชื่อแคมเปญ + ชื่อชุดโฆษณา (ดูวิธีด้านบน)');
+ const iSet=col('ชื่อชุดโฆษณา'),iInq=col('การสนทนาผ่านการส่งข้อความที่เริ่มขึ้น');
+ const num=v=>{const n=Number(String(v==null?'':v).replace(/[฿,\s]/g,''));return Number.isFinite(n)?n:0;};
+ const iso=v=>{const t=String(v||'').trim();if(/^\d{4}-\d{2}-\d{2}$/.test(t))return t;const m=t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(!m)return null;let y=+m[3];if(y>=2400)y-=543;return y+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');};
+ const prod=new Map(),page=new Map(),total={},defaults=new Map(),unknownPage=new Map(),unknownProd=new Map(),errors=[];
+ const add=(m,k,v)=>m.set(k,(m.get(k)||0)+v);
+ rows.slice(1).forEach((r,n)=>{
+  const d=iso(r[ix.start]),e=iso(r[ix.end]);
+  if(!d){errors.push('แถว '+(n+2)+': อ่านวันที่ไม่ได้ "'+r[ix.start]+'"');return;}
+  if(e!==d)throw new Error('ไฟล์ต้องแยกรายวัน (พบช่วง '+d+' ถึง '+e+') — ตอน export ให้เลือกแบ่งตาม "วัน"');
+  const v=num(r[ix.spend]),inq=iInq<0?0:num(r[iInq]),camp=String(r[ix.camp]||'').trim();
+  total[d]=(total[d]||0)+v;
+  const sp=metaAdsSplitRow(camp,iSet<0?'':r[iSet],r[ix.ad]);
+  if(!sp.parts.length){if(v)add(unknownProd,camp+' · '+String(r[ix.ad]||'').trim(),v);}
+  sp.parts.forEach(([k,w])=>add(prod,d+'|'+k,v*w));
+  if(sp.rule==='default'&&v)add(defaults,camp,v);
+  const pg=metaAdsPageOf(camp,pageMap);
+  if(!pg){if(v||inq)add(unknownPage,camp,v);return;}
+  const o=page.get(d+'|'+pg)||{cost:0,inq:0};o.cost+=v;o.inq+=inq;page.set(d+'|'+pg,o);
+ });
+ const dates=Object.keys(total).sort(),r2=v=>Math.round(v*100)/100;
+ const productRows=[],pageRows=[];
+ dates.forEach(d=>{
+  PRODUCT_ADS_ITEMS.forEach(i=>productRows.push({date:d,product:i.key,cost:r2(prod.get(d+'|'+i.key)||0)}));
+  Object.keys(ADS_CHANNELS).forEach(p=>{const o=page.get(d+'|'+p)||{cost:0,inq:0};pageRows.push({date:d,page:p,cost:r2(o.cost),inq:iInq<0?null:Math.round(o.inq)});});
+  if(!unknownProd.size){const sum=productRows.filter(x=>x.date===d).reduce((a,x)=>a+x.cost,0);
+   if(Math.abs(sum-total[d])>0.1)errors.push(d+': ยอดแยกสินค้า '+sum.toFixed(2)+' ไม่เท่ายอดในไฟล์ '+total[d].toFixed(2));}
+ });
+ const list=m=>[...m.entries()].sort((a,b)=>b[1]-a[1]);
+ return {dates,total,productRows,pageRows,defaults:list(defaults),unknownPage:list(unknownPage),unknownProd:list(unknownProd),errors};
+}
+// ---- /meta ads core
+let metaAdsText='',metaAdsPending=null;
+function metaAdsPageMap(){try{return JSON.parse(localStorage.getItem(META_ADS_PAGE_KEY)||'{}')||{};}catch(e){return {};}}
+async function metaAdsLoad(input){const f=input.files&&input.files[0];if(!f)return;metaAdsText=await f.text();metaAdsPreview();}
+function metaAdsSetPage(camp,page){const m=metaAdsPageMap();if(page)m[camp]=page;else delete m[camp];try{localStorage.setItem(META_ADS_PAGE_KEY,JSON.stringify(m));}catch(e){}metaAdsPreview();}
+function metaAdsPreview(){
+ const msg=document.getElementById('metaAdsMessage'),fix=document.getElementById('metaAdsFix'),box=document.getElementById('metaAdsPreview'),btn=document.getElementById('metaAdsSave');
+ metaAdsPending=null;btn.disabled=true;fix.replaceChildren();box.replaceChildren();msg.textContent='';
+ if(!metaAdsText)return;
+ let r;try{r=metaAdsBuild(metaAdsText,metaAdsPageMap());}catch(e){msg.textContent=e.message;return;}
+ const fmt=v=>adsMoney(v),sum=r.dates.reduce((a,d)=>a+r.total[d],0);
+ const have=new Set(productAdsRecords.map(x=>x.date)),repl=r.dates.filter(d=>have.has(d)).length;
+ const lines=['พบ '+r.dates.length+' วัน ('+r.dates[0]+(r.dates.length>1?' ถึง '+r.dates[r.dates.length-1]:'')+') • ค่าแอดรวม '+fmt(sum)+(repl?' • แทนที่วันที่มีอยู่แล้ว '+repl+' วัน':'')];
+ if(r.unknownPage.length)lines.push('⚠ แคมเปญที่ชื่อไม่บอกเพจ — เลือกเพจด้านล่างก่อน (ระบบจำไว้ใช้ครั้งต่อไป)');
+ if(r.unknownProd.length)lines.push('⚠ โฆษณาพรีออเดอร์ที่ระบุสินค้าไม่ได้ (ชื่อโฆษณาควรมีชื่อสินค้า เช่น New GABA):\n'+r.unknownProd.map(([c,v])=>'  '+c+' '+fmt(v)).join('\n'));
+ if(r.errors.length)lines.push('⚠ '+r.errors.join('\n⚠ '));
+ msg.textContent=lines.join('\n');
+ r.unknownPage.forEach(([camp,v])=>{const row=document.createElement('div');row.style.margin='6px 0';
+  const lab=document.createElement('span');lab.textContent=camp+' ('+fmt(v)+') → ';
+  const sel=document.createElement('select');[['','— เลือกเพจ —'],...Object.keys(ADS_CHANNELS).map(p=>[p,'เพจ '+p])].forEach(([val,t])=>{const o=document.createElement('option');o.value=val;o.textContent=t;sel.append(o);});
+  sel.onchange=()=>metaAdsSetPage(camp,sel.value);row.append(lab,sel);fix.append(row);});
+ const h=t=>{const e=document.createElement('div');e.style.cssText='font-weight:700;margin:14px 0 6px';e.textContent=t;return e;};
+ box.append(h('Ads แยกสินค้า'),prodAdsPivot(r.productRows),h('Ads รายเพจ (ค่าแอด / ยอดทัก)'),adsTable(r.pageRows.filter(x=>x.cost>0||x.inq>0)));
+ if(r.defaults.length){const det=document.createElement('details');det.style.margin='10px 0';const su=document.createElement('summary');
+  su.textContent='แคมเปญที่ไม่มีชื่อสินค้า จึงนับเป็น Daily Oils ('+r.defaults.length+')';const pre=document.createElement('div');pre.style.whiteSpace='pre-wrap';
+  pre.textContent=r.defaults.map(([c,v])=>fmt(v)+'  '+c).join('\n');det.append(su,pre);box.append(det);}
+ if(!r.unknownPage.length&&!r.unknownProd.length&&!r.errors.length){metaAdsPending=r;btn.disabled=false;}
+}
+function metaAdsSave(){
+ if(!metaAdsPending)return;const r=metaAdsPending,at=Date.now(),msg=document.getElementById('metaAdsMessage');
+ const nextP=prodAdsMerge(productAdsRecords,r.productRows.map(x=>({...x,at})));
+ try{localStorage.setItem(PRODUCT_ADS_KEY,JSON.stringify(nextP));}catch(e){msg.textContent='บันทึกไม่สำเร็จ: พื้นที่เบราว์เซอร์เต็มหรือไม่อนุญาตให้จัดเก็บข้อมูล';return;}
+ productAdsRecords=nextP;
+ if(!adsPersist(adsMerge(adsRecords,r.pageRows.map(x=>({...x,at})),true)))return;
+ metaAdsPending=null;metaAdsText='';document.getElementById('metaAdsSave').disabled=true;document.getElementById('metaAdsPreview').replaceChildren();
+ const f=document.getElementById('metaAdsFile');if(f)f.value='';
+ msg.textContent='บันทึกแล้ว '+r.dates.length+' วัน (รายเพจ + แยกสินค้า) ในเบราว์เซอร์นี้ — กด "บันทึกลง Database" เพื่อให้ทุกคนเห็น';
+ prodAdsHistory();
+}
 /* ---- MKT cost แยกสินค้า: heatmap แบบเดียวกับตารางช่องทาง ตามช่วงวันที่ที่เลือกด้านบน ----
    ยอดขาย/ออเดอร์ = ออเดอร์จริงของ SKU นั้นจากเพจ Facebook (รวม VAT หลังหักยกเลิก) นับเฉพาะวันที่มีข้อมูล MKT cost รายสินค้า
    %cost = MKT cost ÷ ยอดขาย × 100 • MKT cost / %cost เป็นสีแดงเมื่อเกิน MKT_COST_LIMIT */
