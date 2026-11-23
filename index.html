@@ -8328,6 +8328,15 @@ function mcShipHoldDate(note, today){
   return d > t ? { date: d, label: `${day}/${mon + 1}/${y + 543}` } : null;
 }
 
+// 23 พ.ย. 69: ทีมตกลงพิมพ์คำว่า "จัดส่ง" ในหมายเหตุภายในของออเดอร์ที่ต้องรอ -> มีคำนี้ = OnHold (จอง) ทั้งออเดอร์เสมอ
+//   (ไม่ดูว่าวันนัดถึงหรือยัง) · ไม่มีคำนี้ ใช้กฎเดิม: นัดวันส่งที่ยังไม่ถึง -> OnHold · คืน { date|null, label, text } | null
+function mcNoteShipHold(note, today){
+  const dated = mcShipHoldDate(note, today);
+  if(dated) return Object.assign({ text: 'นัดส่ง ' + dated.label }, dated);
+  if(String(note || '').includes('จัดส่ง')) return { date: null, label: '', text: 'หมายเหตุมีคำว่า "จัดส่ง"' };
+  return null;
+}
+
 // (5) Olive Oil (HM-OL-01): ถ้าซื้อ "1 ขวด" ให้ตั้งราคาในไฟล์ MC เป็น 300 (รวมค่าส่งแล้ว) แทนราคาปกติ ~250
 const OLIVE_SKUS = new Set(['HM-OL-01']);
 const OLIVE_NAME_KEYWORDS = ['olive','โอลีฟ','มะกอก'];
@@ -8522,9 +8531,9 @@ function buildMcRows(leads, products, contactAccountByLead){
     // ---- สถานะออเดอร์ (order-level: MC อ่านเฉพาะบรรทัดแรกของออเดอร์) ----
     // อนุมัติ (Fulfill) ก็ต่อเมื่อสินค้าในออเดอร์ "อนุมัติครบทุกตัว" (ตามที่ติ๊กในหน้าเว็บ)
     // ถ้ามีสินค้าที่ยัง "จอง" ปนอยู่แม้แต่ตัวเดียว -> ทั้งออเดอร์เป็น OnHold (จอง)
-    // ยกเว้น: หมายเหตุภายในนัดวันจัดส่งที่ยังไม่ถึง -> OnHold (จอง) ทั้งออเดอร์
+    // ยกเว้น: หมายเหตุภายในมีคำว่า "จัดส่ง" หรือนัดวันส่งที่ยังไม่ถึง -> OnHold (จอง) ทั้งออเดอร์
     const adminNote = String(lead['Internal Notes'] || '').replace(/\r\n?/g, '\n').trim();
-    const shipHold = mcShipHoldDate(adminNote, new Date());
+    const shipHold = mcNoteShipHold(adminNote, new Date());
     const status = (!shipHold && items.every(isSkuApproved)) ? STATUS_FULFILL : STATUS_ONHOLD;
     const preorderItems = items.filter(isPreorderItem);
     const extraNotes = [];
@@ -8613,7 +8622,7 @@ function buildMcRows(leads, products, contactAccountByLead){
           name: first ? name : '', phone: first ? phone : '', address: first ? address : '', postcode: first ? postcode : '',
           sku, price, qty: g.qty,
           deliveryMode: first ? deliveryMode : '', status: first ? status : '',
-          shipHold: first && shipHold ? shipHold.label : '',
+          shipHold: first && shipHold ? shipHold.text : '',
           shopOrderNumber: first ? leadId : '', salesChannel: first ? chan.value : '',
           salesPerson: first ? mappedPerson : '', notes: first ? allNotes.join('; ') : '',
         });
@@ -12703,7 +12712,7 @@ function renderMcCard(){
   const el = document.getElementById('mcSummary');
   el.innerHTML = `
     <div>${p.label} • พร้อม export <b>${fmtNum(ordersReady)}</b> ออเดอร์ (${fmtNum(built.rows.length)} รายการสินค้า${multiLineOrders ? ` — มีบรรทัดสินค้าเพิ่มอีก ${fmtNum(multiLineOrders)} บรรทัดจากออเดอร์ที่ซื้อหลายชนิด` : ''})</div>
-    <div>สถานะ: อนุมัติ (Fulfill) <b>${fmtNum(nFulfill)}</b> • จอง (OnHold) <b>${fmtNum(nHold)}</b> ออเดอร์${nShipHold ? ` (ในนั้น <b>${fmtNum(nShipHold)}</b> ออเดอร์จองเพราะหมายเหตุภายในนัดวันจัดส่งที่ยังไม่ถึง)` : ''}</div>
+    <div>สถานะ: อนุมัติ (Fulfill) <b>${fmtNum(nFulfill)}</b> • จอง (OnHold) <b>${fmtNum(nHold)}</b> ออเดอร์${nShipHold ? ` (ในนั้น <b>${fmtNum(nShipHold)}</b> ออเดอร์จองเพราะหมายเหตุภายในมีคำว่า "จัดส่ง" หรือนัดวันส่งที่ยังไม่ถึง)` : ''}</div>
     <div>ข้าม <b>${fmtNum(built.skipped.length)}</b> ออเดอร์ — ไม่ทราบวิธีชำระเงิน หรือไม่มี SKU</div>
     <div>มี <b>${fmtNum(built.flagged.length)}</b> ออเดอร์ที่ข้อมูลไม่ครบ (ยัง export ให้ แต่ควรตรวจสอบก่อนอัปโหลดเข้า MC)</div>
   `;
@@ -12725,7 +12734,7 @@ function renderMcCard(){
       <td class="num">${fmtNum(r.qty)}</td>
       <td class="num">${fmtBahtFull(r.price)}</td>
       <td>${isFirst ? r.deliveryMode : ''}</td>
-      <td>${isFirst ? r.status + (r.shipHold ? `<div style="font-size:11px;color:var(--text-muted);">นัดส่ง ${r.shipHold}</div>` : '') : ''}</td>
+      <td>${isFirst ? r.status + (r.shipHold ? `<div style="font-size:11px;color:var(--text-muted);">${r.shipHold}</div>` : '') : ''}</td>
       <td>${isFirst ? r.salesPerson : ''}</td>
       <td>${isFirst ? r.salesChannel : ''}</td>
       <td style="white-space:pre-wrap;min-width:220px;">${isFirst ? mcNoteHtml(r.notes) : ''}</td>
