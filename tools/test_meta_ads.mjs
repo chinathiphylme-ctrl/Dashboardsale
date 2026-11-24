@@ -70,5 +70,45 @@ try { ctx.build(csv.replace(',ชื่อแคมเปญ,', ',x,'), {}); } c
 ok(/ชื่อแคมเปญ/.test(threw), 'missing campaign name column: says which column');
 const r5 = ctx.build(csv.replace(',การสนทนาผ่านการส่งข้อความที่เริ่มขึ้น', ',อื่น'), {});
 ok(G.call(null) && r5.pageRows.every((x) => x.inq === null), 'no inquiries column: ยอดทัก left as before (null)');
+
+// ---- 24 Nov 2026: MKT cost แยกสินค้า per page (owner: pick a page at the top, see that page's table)
+{
+  const PP = (rr, d, p, k) => (rr.productPageRows.find((x) => x.date === d && x.page === p && x.product === k) || {}).cost;
+  ok(Array.isArray(r.productPageRows) && r.productPageRows.length === 2 * 4 * r.productRows.length / 2, 'page × product rows for every day, page and product');
+  ok(Math.abs(PP(r, '2026-11-10', 'Hylme', 'GABA') - (761.08 + 121.07)) < 0.01 && PP(r, '2026-11-10', 'ไขมัน', 'GABA') === 0, 'GABA spend lands on the page in the campaign name');
+  ok(Math.abs(PP(r, '2026-11-10', 'ไขมัน', 'การรับรู้') - 13.03) < 0.01 && Math.abs(PP(r, '2026-11-10', 'Hylme', 'การรับรู้') - 147.33) < 0.01, 'Hiring: old campaign on ไขมัน (fixed), new one on Hylme');
+  const sumBy = (rr, f) => { const m = {}; rr.productPageRows.forEach((x) => { const k = f(x); m[k] = (m[k] || 0) + x.cost; }); return m; };
+  const byPage = sumBy(r, (x) => x.date + '|' + x.page), byProd = sumBy(r, (x) => x.date + '|' + x.product);
+  ok(r.pageRows.every((x) => Math.abs((byPage[x.date + '|' + x.page] || 0) - x.cost) < 0.05), 'per page: product split adds up to the page spend');
+  ok(r.productRows.every((x) => Math.abs((byProd[x.date + '|' + x.product] || 0) - x.cost) < 0.05), 'per product: pages add up to the brand-level product spend');
+  // the owner's real file of 23 Nov, when it is on this computer
+  let real = '';
+  try { real = readFileSync('C:/Users/HP05/Downloads/Ads---_-_-2-_-_-23-_._.-2026-23-_._.-2026.csv', 'utf8'); } catch (e) {}
+  if (real) {
+    const rr = ctx.build(real, {});
+    const bp = sumBy(rr, (x) => x.page), tot = rr.dates.reduce((a, d) => a + rr.total[d], 0);
+    ok(!rr.unknownPage.length && Math.abs(Object.values(bp).reduce((a, v) => a + v, 0) - tot) < 0.5, `real 23 Nov file: every baht lands on a page and a product (total ${tot.toFixed(2)})`);
+  }
+  // the table: a Facebook page picked at the top uses that page's costs
+  const rp = grab('function renderProductAds(p){', '\ndocument.getElementById(\'prodAdsText\')');
+  ok(/const pageKey=state\.channel\?Object\.keys\(ADS_CHANNELS\)/.test(rp), 'table picks the page from the filter at the top');
+  const el = { innerHTML: '' }, sub = { textContent: '' };
+  const tctx = { ...ctx, document: { getElementById: (id) => (id === 'prodAds' ? el : id === 'prodAdsSub' ? sub : null) }, prodAdsHistory() {},
+    state: { person: '', channel: 'Facebook Hylme ครบจบเรื่องไขมัน' }, MKT_COST_LIMIT: 40, MKT_COST_FULL_RED: 100, mktOverLimit: (v) => v != null && v > 40,
+    fmtNum: String, adsMoney: (v) => '฿' + Number(v).toFixed(2),
+    productAdsRecords: [{ date: '2026-11-10', product: 'GABA', cost: 999 }],
+    productAdsPageRecords: r.productPageRows,
+    DATA: { days: [{ date: '2026-11-10', adSkuStats: { 'HM-GB-01': { revenue: 1000, orders: 2 } } }] } };
+  vm.createContext(tctx);
+  vm.runInContext(items.replace(/^const /gm, 'var ') + '\nvar PROD_HEAT_COLS=' + (grab('const PROD_HEAT_COLS = ', '\nfunction renderProductAds').replace('const PROD_HEAT_COLS = ', '')) + '\n' + rp + '\nthis.run=renderProductAds;', tctx);
+  tctx.run({ dates: ['2026-11-10'] });
+  ok(/Daily Oils/.test(el.innerHTML) && !/฿999/.test(el.innerHTML) && /เพจ Facebook Hylme ครบจบเรื่องไขมัน/.test(sub.textContent), 'page picked: the page\'s own costs, not the brand-level ones');
+  tctx.run({ dates: ['2026-09-10'] });
+  ok(/ข้อมูลแยกเพจมีเฉพาะวันที่นำเข้าจากไฟล์ CSV/.test(el.innerHTML), 'page picked, day without page data: says why the table is empty');
+  tctx.state = { person: '', channel: 'Shopee' }; tctx.run({ dates: ['2026-11-10'] });
+  ok(/มีเฉพาะเพจ Facebook/.test(sub.textContent) && el.innerHTML === '', 'non-Facebook channel: no table, says why');
+  tctx.state = { person: '', channel: '' }; tctx.run({ dates: ['2026-11-10'] });
+  ok(/฿999/.test(el.innerHTML), 'no page picked: brand-level table as before');
+}
 console.log(bad ? `${bad} FAILED` : 'all passed');
 process.exit(bad ? 1 : 0);

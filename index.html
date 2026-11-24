@@ -644,6 +644,7 @@
       // ต้นทุน Ads ที่บันทึกมากับรอบนี้ (ไม่มีข้อมูลลูกค้า) — รวมกับชุดในหน้าเว็บ/เครื่องนี้ แถวที่นำเข้าทีหลังชนะ
       if(Array.isArray(pub.ads) && typeof adsMerge === 'function') adsRecords = adsMerge(adsRecords, pub.ads.filter(adsValid));
       if(Array.isArray(pub.productAds) && typeof prodAdsMerge === 'function') productAdsRecords = prodAdsMerge(productAdsRecords, pub.productAds.filter(prodAdsValid));
+      if(Array.isArray(pub.productAdsPage) && typeof prodAdsPageMerge === 'function') productAdsPageRecords = prodAdsPageMerge(productAdsPageRecords, pub.productAdsPage.filter(prodAdsPageValid));   // 24 พ.ย. 69 แยกสินค้าของแต่ละเพจ
       V.snapshot = {id:j.id, created_at:j.created_at};
       closeGate();
       return true;
@@ -952,6 +953,7 @@
       // ต้นทุน Ads (MKT cost / Ads รายสินค้า) ไปกับรอบนี้ด้วย — เดิมอยู่แค่ในเบราว์เซอร์ของคนที่นำเข้า คนอื่นไม่เห็น
       if(typeof adsRecords !== 'undefined') masked.ads = adsRecords;
       if(typeof productAdsRecords !== 'undefined') masked.productAds = productAdsRecords;
+      if(typeof productAdsPageRecords !== 'undefined') masked.productAdsPage = productAdsPageRecords;   // 24 พ.ย. 69 แยกสินค้าของแต่ละเพจ
       const adsDays = new Set((masked.ads || []).map(r => r.date)).size;
       // แบบแบ่งก้อน (17 พ.ย. 69): เครื่องอื่นโหลดเฉพาะไฟล์ที่เปลี่ยน
       const body = {source:'dashboard', public_gz:await packPublic(masked, V.key), full_enc:await encryptChunks(real, V.key, env.salt, env.iter),
@@ -1018,6 +1020,7 @@
     if(pub.returns && typeof RETURNS_DATA !== 'undefined') RETURNS_DATA = pub.returns;
     if(Array.isArray(pub.ads) && typeof adsMerge === 'function') adsRecords = adsMerge(adsRecords, pub.ads.filter(adsValid));
     if(Array.isArray(pub.productAds) && typeof prodAdsMerge === 'function') productAdsRecords = prodAdsMerge(productAdsRecords, pub.productAds.filter(prodAdsValid));
+    if(Array.isArray(pub.productAdsPage) && typeof prodAdsPageMerge === 'function') productAdsPageRecords = prodAdsPageMerge(productAdsPageRecords, pub.productAdsPage.filter(prodAdsPageValid));   // 24 พ.ย. 69 แยกสินค้าของแต่ละเพจ
     if(full){
       RETURN_REVIEW_DECISIONS = full.returnDecisions;
       RETURN_REVIEW_ADDITIONS = full.returnAdditions;
@@ -12249,6 +12252,14 @@ function prodAdsMerge(base,incoming){const m=new Map(base.map(r=>[r.date+'|'+r.p
 let productAdsRecords=PRODUCT_ADS_EMBEDDED.slice();
 try {const saved=JSON.parse(localStorage.getItem(PRODUCT_ADS_KEY));if(Array.isArray(saved)&&saved.every(prodAdsValid))productAdsRecords=prodAdsMerge(productAdsRecords,saved.map(r=>({...r,at:r.at||0})));}catch(e){}
 let prodAdsPending=[];
+/* ---- MKT cost แยกสินค้า ของแต่ละเพจ (owner 24 พ.ย. 69: เลือกเพจด้านบนแล้วเห็นตารางของเพจนั้น) ----
+   มาจากการนำเข้าไฟล์ CSV ของ Ads Manager เท่านั้น (ชื่อแคมเปญบอกเพจ) — วันที่วางจาก Google Sheet ไม่มีข้อมูลแยกเพจ
+   1 แถว = วันที่|เพจ|สินค้า · ไปกับรอบที่บันทึกลง Database (productAdsPage) แบบเดียวกับ productAds · แถวที่นำเข้าทีหลังชนะ */
+const PRODUCT_ADS_PAGE_KEY = 'hylme_product_ads_page_daily_v1';
+function prodAdsPageValid(r){return r&&typeof ADS_CHANNELS!=='undefined'&&!!ADS_CHANNELS[r.page]&&prodAdsValid(r);}
+function prodAdsPageMerge(base,incoming){const k=r=>r.date+'|'+r.page+'|'+r.product,m=new Map(base.map(r=>[k(r),r]));incoming.forEach(r=>{const o=m.get(k(r));if(o&&(o.at||0)>(r.at||0))return;m.set(k(r),{...r});});return [...m.values()];}
+let productAdsPageRecords=[];
+try {const saved=JSON.parse(localStorage.getItem(PRODUCT_ADS_PAGE_KEY));if(Array.isArray(saved))productAdsPageRecords=prodAdsPageMerge([],saved.filter(prodAdsPageValid).map(r=>({...r,at:r.at||0})));}catch(e){}
 function prodAdsNorm(s){return String(s==null?'':s).replace(/\s+/g,'').toLowerCase();}
 function prodAdsParse(text){
  const lines=text.split(/\r?\n/),rows=new Map(),errors=[],skipped=[];
@@ -12360,7 +12371,7 @@ function metaAdsBuild(text,pageMap){
  const iSet=col('ชื่อชุดโฆษณา'),iInq=col('การสนทนาผ่านการส่งข้อความที่เริ่มขึ้น');
  const num=v=>{const n=Number(String(v==null?'':v).replace(/[฿,\s]/g,''));return Number.isFinite(n)?n:0;};
  const iso=v=>{const t=String(v||'').trim();if(/^\d{4}-\d{2}-\d{2}$/.test(t))return t;const m=t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(!m)return null;let y=+m[3];if(y>=2400)y-=543;return y+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');};
- const prod=new Map(),page=new Map(),total={},defaults=new Map(),unknownPage=new Map(),unknownProd=new Map(),errors=[];
+ const prod=new Map(),page=new Map(),prodPage=new Map(),total={},defaults=new Map(),unknownPage=new Map(),unknownProd=new Map(),errors=[];
  const add=(m,k,v)=>m.set(k,(m.get(k)||0)+v);
  rows.slice(1).forEach((r,n)=>{
   const d=iso(r[ix.start]),e=iso(r[ix.end]);
@@ -12375,17 +12386,19 @@ function metaAdsBuild(text,pageMap){
   const pg=metaAdsPageOf(camp,pageMap);
   if(!pg){if(v||inq)add(unknownPage,camp,v);return;}
   const o=page.get(d+'|'+pg)||{cost:0,inq:0};o.cost+=v;o.inq+=inq;page.set(d+'|'+pg,o);
+  sp.parts.forEach(([k,w])=>add(prodPage,d+'|'+pg+'|'+k,v*w));     // 24 พ.ย. 69: แยกสินค้าของแต่ละเพจ
  });
  const dates=Object.keys(total).sort(),r2=v=>Math.round(v*100)/100;
- const productRows=[],pageRows=[];
+ const productRows=[],pageRows=[],productPageRows=[];
  dates.forEach(d=>{
   PRODUCT_ADS_ITEMS.forEach(i=>productRows.push({date:d,product:i.key,cost:r2(prod.get(d+'|'+i.key)||0)}));
+  Object.keys(ADS_CHANNELS).forEach(p=>PRODUCT_ADS_ITEMS.forEach(i=>productPageRows.push({date:d,page:p,product:i.key,cost:r2(prodPage.get(d+'|'+p+'|'+i.key)||0)})));
   Object.keys(ADS_CHANNELS).forEach(p=>{const o=page.get(d+'|'+p)||{cost:0,inq:0};pageRows.push({date:d,page:p,cost:r2(o.cost),inq:iInq<0?null:Math.round(o.inq)});});
   if(!unknownProd.size){const sum=productRows.filter(x=>x.date===d).reduce((a,x)=>a+x.cost,0);
    if(Math.abs(sum-total[d])>0.1)errors.push(d+': ยอดแยกสินค้า '+sum.toFixed(2)+' ไม่เท่ายอดในไฟล์ '+total[d].toFixed(2));}
  });
  const list=m=>[...m.entries()].sort((a,b)=>b[1]-a[1]);
- return {dates,total,productRows,pageRows,defaults:list(defaults),unknownPage:list(unknownPage),unknownProd:list(unknownProd),errors};
+ return {dates,total,productRows,pageRows,productPageRows,defaults:list(defaults),unknownPage:list(unknownPage),unknownProd:list(unknownProd),errors};
 }
 // ---- /meta ads core
 let metaAdsText='',metaAdsPending=null;
@@ -12420,6 +12433,9 @@ function metaAdsSave(){
  const nextP=prodAdsMerge(productAdsRecords,r.productRows.map(x=>({...x,at})));
  try{localStorage.setItem(PRODUCT_ADS_KEY,JSON.stringify(nextP));}catch(e){msg.textContent='บันทึกไม่สำเร็จ: พื้นที่เบราว์เซอร์เต็มหรือไม่อนุญาตให้จัดเก็บข้อมูล';return;}
  productAdsRecords=nextP;
+ const nextPP=prodAdsPageMerge(productAdsPageRecords,(r.productPageRows||[]).map(x=>({...x,at})));
+ try{localStorage.setItem(PRODUCT_ADS_PAGE_KEY,JSON.stringify(nextPP));}catch(e){msg.textContent='บันทึกไม่สำเร็จ: พื้นที่เบราว์เซอร์เต็มหรือไม่อนุญาตให้จัดเก็บข้อมูล';return;}
+ productAdsPageRecords=nextPP;
  if(!adsPersist(adsMerge(adsRecords,r.pageRows.map(x=>({...x,at})),true)))return;
  metaAdsPending=null;metaAdsText='';document.getElementById('metaAdsSave').disabled=true;document.getElementById('metaAdsPreview').replaceChildren();
  const f=document.getElementById('metaAdsFile');if(f)f.value='';
@@ -12439,14 +12455,18 @@ function renderProductAds(p){
  const el=document.getElementById('prodAds'),sub=document.getElementById('prodAdsSub');
  if(!el)return;
  prodAdsHistory();
- if(state.person||state.channel){el.innerHTML='';sub.textContent='MKT cost แยกสินค้าเป็นระดับแบรนด์ จึงไม่แสดงเมื่อกรอง'+(state.person?'รายบุคคล':'รายเพจ');return;}
+ // 24 พ.ย. 69: เลือกเพจ Facebook ด้านบน = ตารางของเพจนั้น (ค่าแอดจากแถว productAdsPage · ยอดขายถูกกรองตามเพจแล้วใน DATA)
+ const pageKey=state.channel?Object.keys(ADS_CHANNELS).find(k=>ADS_CHANNELS[k]===state.channel)||null:null;
+ if(state.person){el.innerHTML='';sub.textContent='MKT cost แยกสินค้าไม่แสดงเมื่อกรองรายบุคคล';return;}
+ if(state.channel&&!pageKey){el.innerHTML='';sub.textContent='MKT cost แยกสินค้ามีเฉพาะเพจ Facebook — ช่องทาง '+state.channel+' ไม่มีค่าแอด';return;}
+ const recs=pageKey?productAdsPageRecords.filter(r=>r.page===pageKey):productAdsRecords;
  const periodDates=(p&&(p.dates||[p.date]))||[];
- const covered=new Set(productAdsRecords.map(r=>r.date));
+ const covered=new Set(recs.map(r=>r.date));
  const dates=periodDates.filter(d=>covered.has(d));
- const empty=()=>{el.innerHTML='<div style="font-size:12.5px;color:var(--text-muted);">ยังไม่มีข้อมูล MKT cost แยกสินค้าในช่วงนี้</div>';sub.textContent='';};
+ const empty=()=>{el.innerHTML='<div style="font-size:12.5px;color:var(--text-muted);">'+(pageKey?'ยังไม่มีข้อมูล MKT cost แยกสินค้าของเพจนี้ในช่วงนี้ — ข้อมูลแยกเพจมีเฉพาะวันที่นำเข้าจากไฟล์ CSV ของ Ads Manager':'ยังไม่มีข้อมูล MKT cost แยกสินค้าในช่วงนี้')+'</div>';sub.textContent='';};
  if(!dates.length)return empty();
  const dayMap=new Map((DATA.days||[]).map(d=>[d.date,d]));
- const costIdx=new Map(productAdsRecords.map(r=>[r.date+'|'+r.product,r.cost]));
+ const costIdx=new Map(recs.map(r=>[r.date+'|'+r.product,r.cost]));
  const pctOf=r=>r.mktCost>0&&r.sales>0?r.mktCost/r.sales*100:null;
  const rows=PRODUCT_ADS_ITEMS.map(it=>{const r={item:it,orders:0,sales:0,mktCost:0};
   dates.forEach(d=>{r.mktCost+=costIdx.get(d+'|'+it.key)||0;const st=(dayMap.get(d)||{}).adSkuStats||{};
@@ -12474,7 +12494,7 @@ function renderProductAds(p){
   '<tr style="font-weight:700;background:var(--surface-1)"><td>รวมทุกสินค้า</td>'+
    PROD_HEAT_COLS.map(c=>`<td class="heat" style="${c.k==='mktPct'&&mktOverLimit(total.mktPct)?'color:var(--critical);':''}">${c.fmt(total[c.k])}</td>`).join('')+'</tr>';
  el.innerHTML=`<table class="heat-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
- sub.textContent='มีข้อมูล MKT cost แยกสินค้า '+dates.length+'/'+periodDates.length+' วันในช่วงนี้ • ยอดขาย/ออเดอร์ = ออเดอร์จริงของสินค้านั้นจากเพจ Facebook (รวม VAT หลังหักยกเลิก) นับเฉพาะวันที่มีข้อมูล MKT cost • '+
+ sub.textContent=(pageKey?'เพจ '+state.channel+' • ':'')+'มีข้อมูล MKT cost แยกสินค้า'+(pageKey?'ของเพจนี้ ':' ')+dates.length+'/'+periodDates.length+' วันในช่วงนี้ • ยอดขาย/ออเดอร์ = ออเดอร์จริงของสินค้านั้นจาก'+(pageKey?'เพจนี้':'เพจ Facebook')+' (รวม VAT หลังหักยกเลิก) นับเฉพาะวันที่มีข้อมูล MKT cost • '+
   '%cost = MKT cost ÷ ยอดขาย × 100 • สีแดง = %cost เกิน '+MKT_COST_LIMIT+'% • ออเดอร์ที่มีหลายสินค้านับในแต่ละสินค้า';
 }
 document.getElementById('prodAdsText').addEventListener('input',()=>{prodAdsPending=[];document.getElementById('prodAdsSave').disabled=true;document.getElementById('prodAdsPreview').replaceChildren();document.getElementById('prodAdsMessage').textContent='';});
