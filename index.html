@@ -43,6 +43,25 @@
   .hv-gate .hv-card{ max-width:400px; }
   .hv-gate .hv-row .btn{ width:100%; justify-content:center; }
   .hv-gate-brand{ font-size:22px; font-weight:800; letter-spacing:.02em; margin-bottom:14px; }
+
+/* ยอดขาย 12 เดือน + pipeline CRM (25 พ.ย. 69) */
+#y12Card{ margin-bottom:14px; }
+.y12-leg{ display:flex; flex-wrap:wrap; gap:6px 16px; margin:6px 0 4px; font-size:12.5px; color:var(--text-secondary); }
+.y12-leg i{ display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; vertical-align:middle; }
+.y12-plot{ overflow-x:auto; }
+.y12-svg{ display:block; width:100%; min-width:680px; height:auto; }
+.y12-svg .y12-grid{ stroke:var(--grid); stroke-width:1; }
+.y12-svg .y12-base{ stroke:var(--baseline); stroke-width:1; }
+.y12-svg .y12-ax{ fill:var(--text-muted); font-size:12px; }
+.y12-svg .y12-now{ fill:var(--text-primary); font-weight:700; }
+.y12-svg .y12-lb{ fill:var(--text-primary); font-size:11.5px; font-weight:600; paint-order:stroke; stroke:var(--glass-card,#fff); stroke-width:3px; stroke-linejoin:round; }
+.y12-svg .y12-mut{ fill:var(--text-secondary); }
+.y12-svg .y12-curbg{ fill:var(--text-primary); opacity:.05; }
+.y12-svg .y12-tgt{ stroke:var(--text-primary); stroke-width:1.5; stroke-dasharray:6 5; }
+.y12-svg .y12-tl{ fill:var(--text-primary); font-size:12px; font-weight:700; }
+.y12-note{ font-size:12px; color:var(--text-secondary); margin:6px 0 0; line-height:1.55; }
+.y12-set{ margin-top:8px; font-size:12.5px; color:var(--text-secondary); }
+.y12-set summary{ cursor:pointer; }
 </style>
 <script>document.documentElement.classList.add('hv-gated');</script>
 <script>
@@ -644,7 +663,9 @@
       // ต้นทุน Ads ที่บันทึกมากับรอบนี้ (ไม่มีข้อมูลลูกค้า) — รวมกับชุดในหน้าเว็บ/เครื่องนี้ แถวที่นำเข้าทีหลังชนะ
       if(Array.isArray(pub.ads) && typeof adsMerge === 'function') adsRecords = adsMerge(adsRecords, pub.ads.filter(adsValid));
       if(Array.isArray(pub.productAds) && typeof prodAdsMerge === 'function') productAdsRecords = prodAdsMerge(productAdsRecords, pub.productAds.filter(prodAdsValid));
-      if(Array.isArray(pub.productAdsPage) && typeof prodAdsPageMerge === 'function') productAdsPageRecords = prodAdsPageMerge(productAdsPageRecords, pub.productAdsPage.filter(prodAdsPageValid));   // 24 พ.ย. 69 แยกสินค้าของแต่ละเพจ
+      if(Array.isArray(pub.productAdsPage) && typeof prodAdsPageMerge === 'function') productAdsPageRecords = prodAdsPageMerge(productAdsPageRecords, pub.productAdsPage.filter(prodAdsPageValid));
+    if(pub.crmPipe !== undefined && typeof y12Load === 'function') y12Load(pub.crmPipe);
+      if(pub.crmPipe !== undefined && typeof y12Load === 'function') y12Load(pub.crmPipe);   // 24 พ.ย. 69 แยกสินค้าของแต่ละเพจ
       V.snapshot = {id:j.id, created_at:j.created_at};
       closeGate();
       return true;
@@ -953,7 +974,8 @@
       // ต้นทุน Ads (MKT cost / Ads รายสินค้า) ไปกับรอบนี้ด้วย — เดิมอยู่แค่ในเบราว์เซอร์ของคนที่นำเข้า คนอื่นไม่เห็น
       if(typeof adsRecords !== 'undefined') masked.ads = adsRecords;
       if(typeof productAdsRecords !== 'undefined') masked.productAds = productAdsRecords;
-      if(typeof productAdsPageRecords !== 'undefined') masked.productAdsPage = productAdsPageRecords;   // 24 พ.ย. 69 แยกสินค้าของแต่ละเพจ
+      if(typeof productAdsPageRecords !== 'undefined') masked.productAdsPage = productAdsPageRecords;
+      if(typeof CRM_PIPE !== 'undefined' && CRM_PIPE) masked.crmPipe = CRM_PIPE;   // 25 พ.ย. 69 ยอดรวม pipeline ของ CRM   // 24 พ.ย. 69 แยกสินค้าของแต่ละเพจ
       const adsDays = new Set((masked.ads || []).map(r => r.date)).size;
       // แบบแบ่งก้อน (17 พ.ย. 69): เครื่องอื่นโหลดเฉพาะไฟล์ที่เปลี่ยน
       const body = {source:'dashboard', public_gz:await packPublic(masked, V.key), full_enc:await encryptChunks(real, V.key, env.salt, env.iter),
@@ -3772,6 +3794,8 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
         <div id="productTableWrap" style="display:none; margin-top:12px;"></div>
       </div>
     </div>
+
+    <div class="card" id="y12Card" style="display:none;"></div>
 
     <div class="grid2">
       <div class="card">
@@ -14120,6 +14144,7 @@ function renderAll(){
   renderPaymentProducts(); renderChannelPie();
   renderChannelHeatmap(); renderRepHeatmap(); renderSetChart(); renderTopSpenderCard(); renderFooter();
   renderBackendCards();
+  if(typeof renderY12 === 'function') renderY12();
   if(appPage === 'customers') renderCustomerPage();
   if(appPage === 'compare') renderComparePage();
   if(appPage === 'returns') renderReturnsPage();
@@ -16909,6 +16934,93 @@ function renderReturnsTable(scoped){
   if(window.__openBackend) window.__openBackend();
 })();
 
+/* Y12 START */
+/* ==================== ยอดขาย 12 เดือน + pipeline ของ CRM (owner 25 พ.ย. 69 — ย้ายมาจาก CRM) ====================
+   แท่งทึบ = ยอดขายจริง (ทั้งบริษัท = ยอดในแดชบอร์ด · ทีม CRM = ยอดที่ CRM ส่งมา) · แท่งข้าง ๆ = pipeline ของ CRM แยกขั้น
+   (มูลค่าที่อาจได้ ไม่ใช่ยอดขาย — แยกแท่ง ไม่ซ้อนกับยอดจริง) · CRM_PIPE มากับรอบข้อมูล (pancake_sync อ่าน crm_pipe_snap.json ของ CRM)
+   เป็นยอดรวมต่อเดือนเท่านั้น ไม่มีข้อมูลลูกค้า · เป้าเก็บในเครื่องนี้ */
+var CRM_PIPE = null, y12Scope = 'all';
+var Y12_ST = [['appt','พร้อมซื้อ (นัดโทร)','var(--series-2)'],['talk','ยังไม่ตกลง','var(--series-3)'],['noans','เงียบไปแล้ว','var(--series-7)'],['new','ยังไม่เคยติดต่อ','var(--series-5)']];
+var Y12_TH = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'], Y12_TGT_KEY = 'hylme_y12_target_v1';
+function y12Valid(p){ return !!p && typeof p === 'object' && !Array.isArray(p) && Object.keys(p).length > 0 && Object.keys(p).every(k => /^20\d\d-(0[1-9]|1[0-2])$/.test(k) && p[k] && typeof p[k] === 'object'); }
+function y12Load(p){ CRM_PIPE = y12Valid(p) ? p : null; }
+function y12Pipe(){ return y12Valid(CRM_PIPE) ? CRM_PIPE : null; }
+function y12SetScope(v){ y12Scope = v === 'crm' ? 'crm' : 'all'; }
+function y12Tgts(){ try { const t = JSON.parse(localStorage.getItem(Y12_TGT_KEY)); return t && typeof t === 'object' ? t : {}; } catch(e){ return {}; } }
+function y12Target(){ return +y12Tgts()[y12Scope] || 0; }
+function y12SetTarget(v){ const t = y12Tgts(); t[y12Scope] = +v > 0 ? +v : 0; try { localStorage.setItem(Y12_TGT_KEY, JSON.stringify(t)); } catch(e){} }
+function y12Money(v){ v = +v || 0; const a = Math.abs(v), f = x => x.toFixed(1).replace(/\.0$/, '');
+  return a >= 1e6 ? f(v/1e6) + ' ล้าน' : a >= 1e5 ? f(v/1e5) + ' แสน' : a >= 1e4 ? f(v/1e4) + ' หมื่น' : Math.round(v).toLocaleString('th-TH'); }
+function y12Baht(v){ return '฿' + Math.round(+v || 0).toLocaleString('th-TH'); }
+function y12Esc(t){ return String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function y12Rows(now){
+  now = now || new Date();
+  const pipe = y12Pipe() || {}, sales = new Map(((typeof DATA !== 'undefined' && DATA && DATA.months) || []).map(m => [m.key, +m.sales || 0]));
+  const out = [];
+  for(let i = 11; i >= 0; i--){
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1), mk = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'), p = pipe[mk] || {};
+    const st = Y12_ST.map(x => [x[0], typeof p[x[0]] === 'number' && p[x[0]] > 0 ? p[x[0]] : 0]);
+    out.push({ mk, label: Y12_TH[d.getMonth()] + ' ' + String(d.getFullYear() + 543).slice(2), cur: i === 0, st, pipe: st.reduce((a, x) => a + x[1], 0),
+      sale: y12Scope === 'crm' ? (typeof p.won === 'number' && p.won >= 0 ? p.won : null) : (sales.get(mk) || 0) });
+  }
+  return out;
+}
+function y12Svg(R){
+  const tgt = y12Target(), anyPipe = R.some(r => r.pipe > 0);
+  const vmax = Math.max(1, tgt, ...R.map(r => Math.max(r.sale || 0, r.pipe)));
+  const raw = vmax / 5, pw = Math.pow(10, Math.floor(Math.log10(raw))), step = [1, 2, 2.5, 5, 10].map(k => k * pw).find(v => v >= raw) || raw, top = Math.ceil(vmax * 1.08 / step) * step;
+  const W = 1000, H = 360, L = 64, Rm = 26, T = 22, B = 44, cw = (W - L - Rm) / 12, bw = anyPipe ? cw * 0.36 : cw * 0.56, Y = v => T + (1 - v / top) * (H - T - B);
+  let g = '', lab = '';
+  for(let v = 0; v <= top + 1e-9; v += step) g += `<line x1="${L}" x2="${W - Rm}" y1="${Y(v)}" y2="${Y(v)}" class="${v ? 'y12-grid' : 'y12-base'}"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end" class="y12-ax">${v ? y12Money(v) : '0'}</text>`;
+  R.forEach((r, i) => {
+    const x0 = L + i * cw + (anyPipe ? cw * 0.12 : (cw - bw) / 2), x1 = x0 + bw + 3;
+    g += `<g data-y12m="${r.mk}">`;
+    if(r.cur) g += `<rect x="${L + i * cw + 1}" y="${T}" width="${cw - 2}" height="${H - T - B}" class="y12-curbg"/>`;
+    if(r.sale != null && r.sale > 0){
+      const y = Y(r.sale);
+      g += `<rect x="${x0}" y="${y}" width="${bw}" height="${Math.max(1, Y(0) - y)}" rx="4" fill="var(--series-1)" data-y12s="${r.mk}:sale"><title>${r.label} · ยอดขายจริง ${y12Baht(r.sale)}</title></rect>`;
+      lab += `<text x="${x0 + bw / 2}" y="${y - 6}" text-anchor="middle" class="y12-lb">${y12Money(r.sale)}</text>`;
+    }
+    if(r.pipe > 0){
+      let acc = 0;
+      r.st.forEach(([k, v]) => { if(v <= 0) return; const y1 = Y(acc + v), h = Y(acc) - y1; acc += v; const s = Y12_ST.find(x => x[0] === k);
+        g += `<rect x="${x1}" y="${y1}" width="${bw}" height="${Math.max(1, h - 2)}" rx="3" fill="${s[2]}" data-y12s="${r.mk}:${k}"><title>${r.label} · pipeline: ${s[1]} ${y12Baht(v)}</title></rect>`; });
+      if(r.cur) lab += `<text x="${x1 + bw / 2}" y="${Y(r.pipe) - 6}" text-anchor="middle" class="y12-lb y12-mut">${y12Money(r.pipe)}</text>`;
+    }
+    g += `<text x="${L + i * cw + cw / 2}" y="${H - B + 18}" text-anchor="middle" class="y12-ax${r.cur ? ' y12-now' : ''}">${r.label}</text>` +
+      (r.cur ? `<text x="${L + i * cw + cw / 2}" y="${H - B + 34}" text-anchor="middle" class="y12-ax y12-now">เดือนนี้</text>` : '') + '</g>';
+  });
+  if(tgt) g += `<line x1="${L}" x2="${W - Rm}" y1="${Y(tgt)}" y2="${Y(tgt)}" class="y12-tgt"/><text x="${W - Rm - 4}" y="${Y(tgt) - 6}" text-anchor="end" class="y12-tl">เป้า ${y12Money(tgt)}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" class="y12-svg" role="img" aria-label="ยอดขาย 12 เดือน และ pipeline ของ CRM">${g}${lab}</svg>`;
+}
+function y12Card(now){
+  const R = y12Rows(now), c = R[11], hasCrm = !!y12Pipe(), tgt = y12Target();
+  const head = `${c.label}: ยอดขาย${y12Scope === 'crm' ? 'ทีม CRM' : ''} ${c.sale == null ? '—' : y12Baht(c.sale)}` + (c.pipe ? ` · pipeline CRM ${y12Baht(c.pipe)} (พร้อมซื้อ ${y12Baht(c.st[0][1])})` : '') +
+    (tgt && c.sale != null ? ` · ${c.sale >= tgt ? 'ถึงเป้าแล้ว' : 'ยังขาดอีก ' + y12Baht(tgt - c.sale)} จากเป้า ${y12Baht(tgt)}` : '') + ' (เดือนยังไม่จบ)';
+  const leg = `<span><i style="background:var(--series-1)"></i>ยอดขายจริง</span>` + Y12_ST.map(x => `<span><i style="background:${x[2]}"></i>${x[1]}</span>`).join('');
+  const rows = R.map(r => `<tr data-y12r="${r.mk}"><td>${r.label}</td><td style="text-align:right">${r.sale == null ? '—' : y12Baht(r.sale)}</td>` +
+    r.st.map(x => `<td style="text-align:right">${x[1] ? y12Baht(x[1]) : '—'}</td>`).join('') + `<td style="text-align:right">${r.pipe ? y12Baht(r.pipe) : '—'}</td></tr>`).join('');
+  return `<div class="card-head"><div><h3>ยอดขาย 12 เดือน และ pipeline ของ CRM</h3><div class="card-sub">${y12Esc(head)}</div></div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <div class="seg" style="padding:2px;"><button data-y12w="all" class="${y12Scope === 'all' ? 'active' : ''}" style="padding:6px 11px;font-size:12px;">ทั้งบริษัท</button><button data-y12w="crm" class="${y12Scope === 'crm' ? 'active' : ''}" style="padding:6px 11px;font-size:12px;"${hasCrm ? '' : ' disabled title="ยังไม่มีข้อมูลจาก CRM"'}>ทีม CRM / Telesales</button></div>
+        <button class="table-toggle" data-target="y12Table">ดูตาราง</button></div></div>
+    <div class="y12-leg">${leg}</div>
+    <div class="y12-plot">${y12Svg(R)}</div>
+    <p class="y12-note">แท่งทึบ = ยอดขายจริง${y12Scope === 'crm' ? ' ของช่องทาง CRM / Telesales (ยอดที่ CRM ส่งมา)' : ' ทุกช่องทาง (ยอดในแดชบอร์ดนี้)'} · แท่งข้าง ๆ = pipeline ของ CRM คือมูลค่าลูกค้าที่ทีมกำลังติดตาม (ยอดเฉลี่ยต่อบิลของลูกค้าแต่ละคน) <b>ยังไม่ใช่ยอดขาย</b> · เดือนที่ผ่านไปแล้วเป็นภาพ pipeline ตอนสิ้นเดือน (เริ่มเก็บ พ.ย. 69)${hasCrm ? '' : ' · ยังไม่มีข้อมูลจาก CRM ในรอบนี้'}</p>
+    <div id="y12Table" style="display:none;margin-top:10px;" class="scroll-table"><table class="order-table"><thead><tr><th>เดือน</th><th style="text-align:right">ยอดขายจริง</th>${Y12_ST.map(x => `<th style="text-align:right">${x[1]}</th>`).join('')}<th style="text-align:right">pipeline รวม</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <details class="y12-set"><summary>ตั้งเป้ายอดขายต่อเดือน (${y12Scope === 'crm' ? 'ทีม CRM' : 'ทั้งบริษัท'} · เก็บในเครื่องนี้)</summary>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap;"><input type="number" min="0" step="10000" id="y12Tgt" value="${tgt || ''}" placeholder="เช่น 300000" style="padding:6px 10px;border-radius:10px;border:1px solid var(--glass-line);background:transparent;color:inherit;width:160px;"><button class="btn" id="y12TgtSave">บันทึกเป้า</button></div></details>`;
+}
+function renderY12(){
+  const el = document.getElementById('y12Card'); if(!el) return;
+  const open = !!(document.getElementById('y12Table') && document.getElementById('y12Table').style.display !== 'none');
+  el.innerHTML = y12Card(); el.style.display = '';
+  if(open){ const t = document.getElementById('y12Table'); if(t) t.style.display = ''; }
+  el.querySelectorAll('[data-y12w]').forEach(b => b.onclick = () => { if(b.disabled) return; y12SetScope(b.dataset.y12w); renderY12(); });
+  const tb = el.querySelector('.table-toggle'); if(tb) tb.onclick = () => { const t = document.getElementById('y12Table'); if(t){ const show = t.style.display === 'none'; t.style.display = show ? '' : 'none'; tb.textContent = show ? 'ซ่อนตาราง' : 'ดูตาราง'; } };
+  const sv = document.getElementById('y12TgtSave'); if(sv) sv.onclick = () => { y12SetTarget(document.getElementById('y12Tgt').value); renderY12(); };
+}
+/* Y12 END */
 // ==================== LIVE UPDATE: ข้อมูลรอบใหม่เข้าเองโดยไม่ต้อง refresh (owner 14 พ.ย. 69) ====================
 /* ทุก 1 นาที (และทุกครั้งที่กลับมาที่แท็บนี้) ถาม database ว่ามีรอบใหม่ไหม (/latest ตอบแค่เลขรอบ) — มีแล้วโหลดมาแทนให้เอง
    หน้าเดิม ตัวกรองเดิม วัน/ทีมที่เลือกไว้เดิม ตำแหน่งที่เลื่อนไว้เดิม (ถ้าดูวันล่าสุดอยู่ จะเลื่อนไปวันล่าสุดของรอบใหม่)
