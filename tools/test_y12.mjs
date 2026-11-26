@@ -35,6 +35,13 @@ ok(svg.includes('1.6 แสน') && svg.includes('8.7 แสน'), 'labels: sale
 ok(!svg.includes('class="y12-tgt"'), 'no target line until one is set');
 ctx.y12SetTarget(200000);
 ok(ctx.y12Svg(ctx.y12Rows(NOW)).includes('class="y12-tgt"'), 'target line once set (kept on this device)');
+ctx.y12LoadTargets({ all: 3000000, crm: 500000, pipe: 900000 });
+ok(ctx.y12Target() === 3000000, 'team target from the CRM wins over this device');
+let sv2 = ctx.y12Svg(ctx.y12Rows(NOW));
+ok((sv2.match(/class="y12-tgt/g) || []).length === 2 && sv2.includes('เป้า pipeline'), 'sales target + pipeline target lines');
+ok(ctx.y12Card(NOW).includes('ตั้งจาก CRM') && !ctx.y12Card(NOW).includes('id="y12Tgt"'), 'shared target: no local input, says where it is set');
+ctx.y12LoadTargets({ all: -5, crm: 'x' });
+ok(ctx.y12Target() === 200000, 'bad shared targets ignored (back to this device)');
 const card = ctx.y12Card(NOW);
 ok(card.includes('ยอดขายจริง') && card.includes('พร้อมซื้อ') && card.includes('ยังไม่เคยติดต่อ'), 'legend: actual sales + the 4 stages');
 ok(card.includes('data-y12w="all"') && card.includes('data-y12w="crm"') && card.includes('ไม่ใช่ยอดขาย'), 'switch company / CRM team; says pipeline is not sales');
@@ -45,7 +52,8 @@ ok(ctx.y12Rows(NOW)[11].pipe === 0 && /data-y12w="crm"[^>]*disabled/.test(ctx.y1
 ok(html.includes("if(typeof renderY12 === 'function') renderY12();"), 'drawn with the rest of the sales page');
 ok(html.includes('id="y12Card"') && html.indexOf('id="y12Card"') > html.indexOf('id="productChart"'), 'card sits under the product chart (not at the top)');
 ok((html.match(/if\(pub\.crmPipe !== undefined && typeof y12Load === 'function'\) y12Load\(pub\.crmPipe\);/g) || []).length === 2, 'loaded from both kinds of round load');
-ok(html.includes("if(typeof CRM_PIPE !== 'undefined' && CRM_PIPE) masked.crmPipe = CRM_PIPE;"), 'a save from the web keeps it');
+ok(html.includes("if(typeof CRM_PIPE !== 'undefined' && CRM_PIPE) masked.crmPipe = CRM_PIPE;") && html.includes("if(typeof CRM_TGT !== 'undefined' && CRM_TGT) masked.crmTargets = CRM_TGT;"), 'a save from the web keeps them');
+ok((html.match(/if\(pub\.crmTargets !== undefined && typeof y12LoadTargets === 'function'\) y12LoadTargets\(pub\.crmTargets\);/g) || []).length === 2 && /crm_team_cfg\.json/.test(sync) && /masked\.crmTargets = crmTargets/.test(sync), 'targets carried by the sync and loaded');
 ok(/crm_pipe_snap\.json/.test(sync) && /masked\.crmPipe = crmPipe/.test(sync) && /\['orderEdits', 'ads', 'productAds', 'productAdsPage'\]/.test(sync), 'the 30-minute sync carries the CRM totals (and keeps productAdsPage)');
 console.log(bad ? `${bad} FAILED` : 'all passed');
 process.exit(bad ? 1 : 0);
