@@ -19,6 +19,7 @@ ok(calls[0].url === 'https://x.supabase.co/rest/v1/rpc/save_order_chats', 'calls
 const h = calls[0].init.headers;
 ok(calls[0].init.method === 'POST' && h.apikey === 'anon' && h.Authorization === 'Bearer anon' && h['Content-Type'] === 'application/json', 'headers');
 ok(JSON.parse(calls[0].init.body).p_code === 'c0de', 'sends the upload code');
+ok(calls[0].init.signal instanceof AbortSignal, 'each call has a timeout, so a hanging site cannot hold up the dashboard save');
 
 let threw = '';
 try { await pushPairs(cfg, pairs.slice(0, 1), async () => ({ ok: false, status: 401, text: async () => 'รหัสอัปโหลดไม่ถูกต้อง' })); } catch (e) { threw = e.message; }

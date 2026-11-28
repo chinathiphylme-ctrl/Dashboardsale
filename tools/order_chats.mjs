@@ -6,6 +6,7 @@
 import { readFile } from 'node:fs/promises';
 
 const BATCH = 500;
+const TIMEOUT_MS = 20000;   // per call: a hanging site must not hold up the dashboard save that comes after
 
 export async function readPairs(file) {
   try {
@@ -29,6 +30,7 @@ export async function pushPairs(cfg, pairs, fetchImpl = fetch) {
       method: 'POST',
       headers: { apikey: cfg.anonKey, Authorization: `Bearer ${cfg.anonKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ p_code: cfg.code, p_rows: pairs.slice(i, i + BATCH) }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
   }
