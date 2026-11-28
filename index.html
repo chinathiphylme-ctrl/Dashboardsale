@@ -8508,13 +8508,74 @@ function mcNoteHtml(value){
   return String(value == null ? '' : value).replace(/&/g, '&amp;')
     .replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
-function buildMcRows(leads, products, contactAccountByLead){
+/* ==================== MC REPEAT ORDERS (owner 28 พ.ย. 69) ====================
+   ลูกค้าสั่งทาง Telesales แล้ว ของยังไม่ถึง กลัวไม่ได้ เลยสั่งของเดิมซ้ำทางเพจ -> ส่ง 2 กล่อง รับกล่องเดียว เสียค่าส่งฟรี ๆ
+   ตอน Export MC: ลูกค้าคนเดียวกัน (DATA.custKeyByLead) มีออเดอร์อื่นภายใน 14 วันก่อนหน้า (ประวัติหลังหักยกเลิก)
+     - มีสินค้า (Product Code) ตัวเดียวกันอย่างน้อย 1 ตัว -> OnHold (จอง) ทั้งออเดอร์ + ข้อความนำหน้าหมายเหตุ MC
+     - สินค้าอื่นทั้งหมด -> สถานะเดิม แค่เตือน · หมายเหตุภายในมีคำว่า "ยืนยันซ้ำ" -> ไม่จอง (ทีมเช็กกับลูกค้าแล้ว)
+   ดูย้อนหลังอย่างเดียว: วันก่อนหน้า หรือวันเดียวกันที่สั่งก่อน (เวลาเท่ากัน -> เลขออเดอร์น้อยกว่า) -> 2 ใบในไฟล์เดียวกัน จองเฉพาะใบหลัง */
+const MC_REPEAT_DAYS = 14;
+const MC_REPEAT_OK_WORD = 'ยืนยันซ้ำ';
+const mcRepSku = p => String((p && p['Product Code']) || '').trim().toUpperCase();
+const mcRepDayNo = d => Math.round(Date.parse(String(d || '').slice(0, 10) + 'T00:00:00Z') / 864e5);
+const mcRepIdNo = id => { const m = String(id || '').match(/(\d+)\s*$/); return m ? Number(m[1]) : NaN; };
+// ใบ a มาก่อนใบ b ไหม (วันนับยอด -> เวลาสั่ง -> เลขออเดอร์)
+function mcRepBefore(a, b){
+  if(a.day !== b.day) return a.day < b.day;
+  if(a.at !== b.at) return a.at < b.at;
+  const x = mcRepIdNo(a.id), y = mcRepIdNo(b.id);
+  return Number.isFinite(x) && Number.isFinite(y) && x !== y ? x < y : String(a.id) < String(b.id);
+}
+function mcRepItemsText(rows){
+  const q = new Map();
+  (rows || []).forEach(p => { if(!mcRepSku(p)) return; const n = shortProductName(p['Product Name'] || mcRepSku(p)); q.set(n, (q.get(n) || 0) + (Number(p['Quantity']) || 0)); });
+  return [...q].map(([n, k]) => n + (k ? ' ×' + k : '')).join(', ');
+}
+// key ลูกค้า -> ออเดอร์ในประวัติ [{id, date, day, at, ch, skus, items}]
+function mcRepeatIndex(historyLeads, historyProducts, custKeyByLead){
+  const prods = new Map();
+  (historyProducts || []).forEach(p => { const id = p['Lead ID']; if(!prods.has(id)) prods.set(id, []); prods.get(id).push(p); });
+  const index = new Map();
+  (historyLeads || []).forEach(l => {
+    const id = l['Lead ID'], key = custKeyByLead && custKeyByLead.get(id);
+    if(!key || !l.__date) return;
+    const rows = prods.get(id) || [];
+    const e = { id, date: String(l.__date).slice(0, 10), day: mcRepDayNo(l.__date), at: String(l['Lead Purchase Date'] || ''),
+      ch: channelLabel(l) || '', skus: new Set(rows.map(mcRepSku).filter(Boolean)), items: mcRepItemsText(rows) };
+    if(!index.has(key)) index.set(key, []);
+    index.get(key).push(e);
+  });
+  return index;
+}
+// -> null | { hold, confirmed, shared, prev:[{id,date,ch,items}], text }
+function mcRepeatOf(lead, items, ctx){
+  if(!lead || !ctx || !ctx.index || !ctx.custKeyByLead) return null;
+  const id = lead['Lead ID'], key = ctx.custKeyByLead.get(id);
+  if(!key || !lead.__date) return null;
+  const me = { id, day: mcRepDayNo(lead.__date), at: String(lead['Lead Purchase Date'] || '') };
+  const prev = (ctx.index.get(key) || [])
+    .filter(e => e.id !== id && me.day - e.day <= MC_REPEAT_DAYS && mcRepBefore(e, me))
+    .sort((a, b) => (mcRepBefore(a, b) ? 1 : -1));
+  if(!prev.length) return null;
+  const mine = new Set((items || []).map(mcRepSku).filter(Boolean));
+  const shared = prev.some(e => [...e.skus].some(s => mine.has(s)));
+  const confirmed = String(lead['Internal Notes'] || '').includes(MC_REPEAT_OK_WORD);
+  const hold = shared && !confirmed;
+  const dm = d => { const [, m, dd] = d.split('-'); return Number(dd) + '/' + Number(m); };
+  const list = prev.map(e => `${e.id} ${dm(e.date)}${e.ch ? ' ' + e.ch : ''}${e.items ? ' (' + e.items + ')' : ''}`).join(' · ');
+  const text = hold ? `⚠ ลูกค้าสั่งซ้ำ: ${list} — ตรวจกับลูกค้าก่อนปล่อย`
+    : confirmed ? `ลูกค้าสั่งซ้ำ (ยืนยันแล้ว): ${list}` : `ลูกค้าสั่งซ้ำ (สินค้าอื่น): ${list}`;
+  return { hold, confirmed, shared, prev: prev.map(({ id, date, ch, items }) => ({ id, date, ch, items })), text };
+}
+
+function buildMcRows(leads, products, contactAccountByLead, repeatCtx){
   const productsByLead = {};
   products.forEach(p => { (productsByLead[p['Lead ID']] = productsByLead[p['Lead ID']] || []).push(p); });
 
   const rows = [];
   const skipped = [];   // not written to the export sheet at all
   const flagged = [];   // written, but missing required data -> needs a manual check before uploading to MC
+  const repeats = [];   // ลูกค้าสั่งซ้ำภายใน 14 วัน (28 พ.ย. 69) — { leadId, name, verdict } · verdict.hold = จองไว้
 
   leads.forEach(lead => {
     const leadId = lead['Lead ID'];
@@ -8573,7 +8634,8 @@ function buildMcRows(leads, products, contactAccountByLead){
     // ยกเว้น: หมายเหตุภายในมีคำว่า "จัดส่ง" หรือนัดวันส่งที่ยังไม่ถึง -> OnHold (จอง) ทั้งออเดอร์
     const adminNote = String(lead['Internal Notes'] || '').replace(/\r\n?/g, '\n').trim();
     const shipHold = mcNoteShipHold(adminNote, new Date());
-    const status = (!shipHold && items.every(isSkuApproved)) ? STATUS_FULFILL : STATUS_ONHOLD;
+    const rep = repeatCtx ? mcRepeatOf(lead, items, repeatCtx) : null;   // ลูกค้าสั่งซ้ำ สินค้าเดิม -> จอง
+    const status = (!shipHold && !(rep && rep.hold) && items.every(isSkuApproved)) ? STATUS_FULFILL : STATUS_ONHOLD;
     const preorderItems = items.filter(isPreorderItem);
     const extraNotes = [];
     if(autoZipNote) extraNotes.push(autoZipNote);
@@ -8591,7 +8653,7 @@ function buildMcRows(leads, products, contactAccountByLead){
     if(chan.note) notes.push(chan.note);   // ช่องทางขายที่ระบุไม่ได้ = ต้องตรวจสอบ (นับเป็น flagged)
     // Admin instructions lead the MC internal note; retain existing data-quality and pre-order notes.
     // พรีออเดอร์ขึ้นก่อนหมายเหตุตรวจข้อมูล ให้คนแพ็กเห็นทันที
-    const allNotes = (adminNote ? ['หมายเหตุภายใน: ' + adminNote] : []).concat(extraNotes, notes);
+    const allNotes = (rep ? [rep.text] : []).concat(adminNote ? ['หมายเหตุภายใน: ' + adminNote] : [], extraNotes, notes);
 
     // ---- ราคาต่อหน่วย: ยอดรวม (Price x QTY) ต้องตรงกับที่เก็บลูกค้าจริง "เป๊ะ" ไม่ใช่ประมาณการ ----
     // MC ไม่มีช่องส่วนลด/ยอดรวมแยก ราคาที่กรอกจึงต้องเป็น "ราคาต่อหน่วย" ที่คูณจำนวนชิ้นแล้วตรงเป๊ะ
@@ -8662,14 +8724,16 @@ function buildMcRows(leads, products, contactAccountByLead){
           sku, price, qty: g.qty,
           deliveryMode: first ? deliveryMode : '', status: first ? status : '',
           shipHold: first && shipHold ? shipHold.text : '',
+          repeat: first && rep ? (rep.hold ? 'ลูกค้าสั่งซ้ำ (สินค้าเดิม)' : rep.confirmed ? 'สั่งซ้ำ — ยืนยันแล้ว' : 'สั่งซ้ำ — สินค้าอื่น') : '',
           shopOrderNumber: first ? leadId : '', salesChannel: first ? chan.value : '',
           salesPerson: first ? mappedPerson : '', notes: first ? allNotes.join('; ') : '',
         });
       });
     if(notes.length) flagged.push({ leadId, name, notes: allNotes.join('; ') });
+    if(rep) repeats.push({ leadId, name, verdict: rep });
   });
 
-  return { rows, skipped, flagged };
+  return { rows, skipped, flagged, repeats };
 }
 
 // ไฟล์ template ของ MyCloud (v1.4) ฝังไว้เป็น base64 — ใช้ไฟล์ต้นฉบับที่ดาวน์โหลดจาก MC ตรง ๆ
@@ -9008,7 +9072,7 @@ async function exportMcTemplate(){
   if(!DATA) return;
   const p = currentPeriod();
   const { leads, products } = currentMcData();
-  const built = buildMcRows(leads, products, DATA.contactAccountByLead);
+  const built = buildMcRows(leads, products, DATA.contactAccountByLead, mcRepeatCtx());
   if(built.rows.length === 0){
     alert(`ไม่มีออเดอร์ที่พร้อม export ในช่วง "${p.label}" (ตามผู้ดูแลที่เลือก) — อาจเป็นเพราะไม่ได้ติ๊กผู้ดูแล หรือออเดอร์ไม่มีข้อมูลวิธีชำระเงินที่ชัดเจน ดูรายการใน "ดูรายการที่ต้องตรวจสอบ/ถูกข้าม"`);
     return;
@@ -9023,7 +9087,7 @@ async function exportMcTemplate(){
     mcDownloadBytes(bytes, `hylme_MC_export_${dateTag}.xlsx`);
     // รายการที่ต้องตรวจสอบ/ถูกข้าม ไม่แนบเป็นชีตที่ 5 ในไฟล์อีกแล้ว — ไฟล์ที่ส่งเข้า MC ต้องมี 4 ชีต
     // เท่ากับ template เป๊ะ ๆ ให้กดปุ่ม "ดูรายการที่ต้องตรวจสอบ/ถูกข้าม" ในหน้านี้แทน
-    if(built.flagged.length || built.skipped.length){
+    if(built.flagged.length || built.skipped.length || built.repeats.length){
       const wrap = document.getElementById('mcFlaggedWrap');
       const fbtn = document.getElementById('btnMcFlagged');
       if(wrap && fbtn){
@@ -12818,6 +12882,14 @@ function runSetSearch(){
 // key ผู้ดูแล (Current User Name) แบบ normalize + กรณีว่าง = "(ไม่ระบุ)"
 function mcRepKey(name){ const k = String(name || '').replace(/\s+/g,' ').trim(); return k || '(ไม่ระบุ)'; }
 // ข้อมูล MC ของช่วงที่เลือก หลังกรองด้วยผู้ดูแลที่ติ๊กไว้
+// ประวัติลูกค้าทั้งฐานสำหรับเช็ก "ลูกค้าสั่งซ้ำ" ตอน Export MC — สร้างครั้งเดียวต่อข้อมูลหนึ่งชุด (DATA.stamp)
+let MC_REPEAT_CACHE = null;
+function mcRepeatCtx(){
+  if(!DATA || !DATA.custKeyByLead || !DATA.historyLeads) return null;
+  if(!MC_REPEAT_CACHE || MC_REPEAT_CACHE.stamp !== DATA.stamp)
+    MC_REPEAT_CACHE = { stamp: DATA.stamp, ctx: { index: mcRepeatIndex(DATA.historyLeads, DATA.historyProducts, DATA.custKeyByLead), custKeyByLead: DATA.custKeyByLead } };
+  return MC_REPEAT_CACHE.ctx;
+}
 function currentMcData(){
   const p = currentPeriod();
   const leads = p._rawLeads.filter(l => !mcExcludedReps.has(mcRepKey(l['Current User Name'])));
@@ -12878,12 +12950,13 @@ function renderMcCard(){
   renderMcRepFilter(p);
   renderMcStatusFilter(p);
   const { leads, products } = currentMcData();
-  const built = buildMcRows(leads, products, DATA.contactAccountByLead);
+  const built = buildMcRows(leads, products, DATA.contactAccountByLead, mcRepeatCtx());
   const firstRows = built.rows.filter(r => r.shopOrderNumber);
   const ordersReady = firstRows.length;
   const nFulfill = firstRows.filter(r => r.status === STATUS_FULFILL).length;
   const nHold = firstRows.filter(r => r.status === STATUS_ONHOLD).length;
   const nShipHold = firstRows.filter(r => r.shipHold).length;
+  const nRepHold = built.repeats.filter(x => x.verdict.hold).length, nRepWarn = built.repeats.length - nRepHold;
   const multiLineOrders = firstRows.length ? built.rows.length - firstRows.length : 0;
   const el = document.getElementById('mcSummary');
   el.innerHTML = `
@@ -12891,6 +12964,7 @@ function renderMcCard(){
     <div>สถานะ: อนุมัติ (Fulfill) <b>${fmtNum(nFulfill)}</b> • จอง (OnHold) <b>${fmtNum(nHold)}</b> ออเดอร์${nShipHold ? ` (ในนั้น <b>${fmtNum(nShipHold)}</b> ออเดอร์จองเพราะหมายเหตุภายในมีคำว่า "จัดส่ง" หรือนัดวันส่งที่ยังไม่ถึง)` : ''}</div>
     <div>ข้าม <b>${fmtNum(built.skipped.length)}</b> ออเดอร์ — ไม่ทราบวิธีชำระเงิน หรือไม่มี SKU</div>
     <div>มี <b>${fmtNum(built.flagged.length)}</b> ออเดอร์ที่ข้อมูลไม่ครบ (ยัง export ให้ แต่ควรตรวจสอบก่อนอัปโหลดเข้า MC)</div>
+    ${built.repeats.length ? `<div style="color:var(--negative);">⚠ ลูกค้าสั่งซ้ำภายใน ${MC_REPEAT_DAYS} วัน <b>${fmtNum(built.repeats.length)}</b> ออเดอร์ — จองไว้ (สินค้าเดิม) <b>${fmtNum(nRepHold)}</b> • เตือน (สินค้าอื่น/ยืนยันแล้ว) <b>${fmtNum(nRepWarn)}</b> — ตรวจกับลูกค้าก่อนปล่อยใน MC · ลูกค้าต้องการทั้ง 2 ใบจริง พิมพ์ "${MC_REPEAT_OK_WORD}" ในหมายเหตุภายใน Pancake</div>` : ''}
   `;
   const btn = document.getElementById('btnExportMc');
   btn.disabled = ordersReady === 0;
@@ -12910,7 +12984,7 @@ function renderMcCard(){
       <td class="num">${fmtNum(r.qty)}</td>
       <td class="num">${fmtBahtFull(r.price)}</td>
       <td>${isFirst ? r.deliveryMode : ''}</td>
-      <td>${isFirst ? r.status + (r.shipHold ? `<div style="font-size:11px;color:var(--text-muted);">${r.shipHold}</div>` : '') : ''}</td>
+      <td>${isFirst ? r.status + (r.shipHold ? `<div style="font-size:11px;color:var(--text-muted);">${r.shipHold}</div>` : '') + (r.repeat ? `<div style="font-size:11px;color:var(--negative);">${r.repeat}</div>` : '') : ''}</td>
       <td>${isFirst ? r.salesPerson : ''}</td>
       <td>${isFirst ? r.salesChannel : ''}</td>
       <td style="white-space:pre-wrap;min-width:220px;">${isFirst ? mcNoteHtml(r.notes) : ''}</td>
@@ -12923,6 +12997,7 @@ function renderMcCard(){
 
   const flagWrap = document.getElementById('mcFlaggedWrap');
   const flagRowsHtml = [
+    ...built.repeats.map(x => `<tr><td style="color:var(--negative);">${x.verdict.hold ? 'สั่งซ้ำ — จอง' : 'สั่งซ้ำ — เตือน'}</td><td>${x.leadId}</td><td>${x.name||'-'}</td><td style="white-space:pre-wrap;">${mcNoteHtml(x.verdict.text)}</td></tr>`),
     ...built.flagged.map(f => `<tr><td>ข้อมูลไม่ครบ</td><td>${f.leadId}</td><td>${f.name||'-'}</td><td style="white-space:pre-wrap;">${mcNoteHtml(f.notes)}</td></tr>`),
     ...built.skipped.map(s => `<tr><td>ไม่ export</td><td>${s.leadId}</td><td>${s.name||'-'}</td><td>${s.reason}</td></tr>`),
   ].join('');
