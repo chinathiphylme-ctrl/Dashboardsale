@@ -45,3 +45,12 @@ cd api && npm install && npm run build      # ได้ dist/index.mjs
 ```
 แล้ว zip `dist/index.mjs` เป็น `index.mjs` ไฟล์เดียว และ deploy ขึ้น function `hylme` ของ branch `main`
 (Neon Console / Neon CLI `neon functions deploy hylme --src dist/index.mjs --no-bundle`)
+
+## ส่งคู่ออเดอร์↔แชทไปเว็บแอดมิน (28 พ.ย. 69)
+ตัวดึง Pancake รายชั่วโมงส่ง `เลขออเดอร์ · เลขแชท · เพจ · วันยืนยัน` ไปเว็บแอดมิน (hylme-admin) เพื่อตรวจว่าแชทไหนยังไม่ติดแท็กปิด
+ไม่ส่งยอดเงิน สินค้า ชื่อ เบอร์ หรือที่อยู่ และไม่เรียก Pancake เพิ่ม (โค้ด `tools/order_chats.mjs`, ทดสอบ `node tools/test_order_chats.mjs`)
+ตั้งค่าครั้งเดียวที่ `private/hylme_admin.json` (ไม่ขึ้น git):
+```
+{ "url": "https://<project>.supabase.co", "anonKey": "<VITE_SUPABASE_ANON_KEY ของเว็บแอดมิน>", "code": "<รหัสอัปโหลดของเว็บแอดมิน>" }
+```
+ไม่มีไฟล์นี้ หรือส่งไม่สำเร็จ = ขึ้น ⚠ ใน `private/pancake_sync.log` แล้วแดชบอร์ดทำงานต่อตามปกติ
