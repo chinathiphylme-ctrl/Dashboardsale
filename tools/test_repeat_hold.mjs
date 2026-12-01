@@ -1,4 +1,4 @@
-// node tools/test_repeat_hold.mjs — Export MC: same customer orders again within 14 days
+// node tools/test_repeat_hold.mjs — Export MC: same customer orders again within 7 days (owner 1 Dec 2026: was 14)
 // (owner 28 Nov 2026: telesales order day 1 + page order day 2 for the same products -> 2 parcels, customer takes 1)
 //   shared Product Code -> OnHold (จอง) + note · other products -> warning only · "ยืนยันซ้ำ" in the internal note -> never held
 import { readFileSync } from 'node:fs';
@@ -52,8 +52,8 @@ ok(judge([big, small], kbs, big, [bs[0]], bs) === null && judge([big, small], kb
 r = judge([L('PK-1', '2026-11-26', '10:00')], { 'PK-1': 'K1', 'PK-2': 'K1' }, T, TI, [P('PK-1', 'HM-V9-01')]);
 ok(r && r.hold === false && r.shared === false && /\(สินค้าอื่น\)/.test(r.text), 'other products -> warning only');
 
-ok(judge([L('PK-1', '2026-11-13', '10:00')], { 'PK-1': 'K1', 'PK-2': 'K1' }, T, TI, [P('PK-1', 'HM-DO-01')])?.hold === true, '14 days before -> counted');
-ok(judge([L('PK-1', '2026-11-12', '10:00')], { 'PK-1': 'K1', 'PK-2': 'K1' }, T, TI, [P('PK-1', 'HM-DO-01')]) === null, '15 days before -> ignored');
+ok(judge([L('PK-1', '2026-11-20', '10:00')], { 'PK-1': 'K1', 'PK-2': 'K1' }, T, TI, [P('PK-1', 'HM-DO-01')])?.hold === true, '7 days before -> counted');
+ok(judge([L('PK-1', '2026-11-19', '10:00')], { 'PK-1': 'K1', 'PK-2': 'K1' }, T, TI, [P('PK-1', 'HM-DO-01')]) === null, '8 days before -> ignored');
 
 const TN = L('PK-2', '2026-11-27', '09:00', { 'Internal Notes': 'ลูกค้ายืนยันซ้ำ ต้องการ 2 ชุด' });
 r = judge([L('PK-1', '2026-11-26', '10:00')], { 'PK-1': 'K1', 'PK-2': 'K1' }, TN, TI, [P('PK-1', 'HM-DO-01')]);

@@ -8510,11 +8510,11 @@ function mcNoteHtml(value){
 }
 /* ==================== MC REPEAT ORDERS (owner 28 พ.ย. 69) ====================
    ลูกค้าสั่งทาง Telesales แล้ว ของยังไม่ถึง กลัวไม่ได้ เลยสั่งของเดิมซ้ำทางเพจ -> ส่ง 2 กล่อง รับกล่องเดียว เสียค่าส่งฟรี ๆ
-   ตอน Export MC: ลูกค้าคนเดียวกัน (DATA.custKeyByLead) มีออเดอร์อื่นภายใน 14 วันก่อนหน้า (ประวัติหลังหักยกเลิก)
+   ตอน Export MC: ลูกค้าคนเดียวกัน (DATA.custKeyByLead) มีออเดอร์อื่นภายใน 7 วันก่อนหน้า (1 ธ.ค. 69: เดิม 14 วัน · ประวัติหลังหักยกเลิก)
      - มีสินค้า (Product Code) ตัวเดียวกันอย่างน้อย 1 ตัว -> OnHold (จอง) ทั้งออเดอร์ + ข้อความนำหน้าหมายเหตุ MC
      - สินค้าอื่นทั้งหมด -> สถานะเดิม แค่เตือน · หมายเหตุภายในมีคำว่า "ยืนยันซ้ำ" -> ไม่จอง (ทีมเช็กกับลูกค้าแล้ว)
    ดูย้อนหลังอย่างเดียว: วันก่อนหน้า หรือวันเดียวกันที่สั่งก่อน (เวลาเท่ากัน -> เลขออเดอร์น้อยกว่า) -> 2 ใบในไฟล์เดียวกัน จองเฉพาะใบหลัง */
-const MC_REPEAT_DAYS = 14;
+const MC_REPEAT_DAYS = 7;   // owner 1 Dec 2026: 14 -> 7 วัน
 const MC_REPEAT_OK_WORD = 'ยืนยันซ้ำ';
 const mcRepSku = p => String((p && p['Product Code']) || '').trim().toUpperCase();
 const mcRepDayNo = d => Math.round(Date.parse(String(d || '').slice(0, 10) + 'T00:00:00Z') / 864e5);
@@ -8575,7 +8575,7 @@ function buildMcRows(leads, products, contactAccountByLead, repeatCtx){
   const rows = [];
   const skipped = [];   // not written to the export sheet at all
   const flagged = [];   // written, but missing required data -> needs a manual check before uploading to MC
-  const repeats = [];   // ลูกค้าสั่งซ้ำภายใน 14 วัน (28 พ.ย. 69) — { leadId, name, verdict } · verdict.hold = จองไว้
+  const repeats = [];   // ลูกค้าสั่งซ้ำภายใน MC_REPEAT_DAYS วัน (28 พ.ย. 69 · 1 ธ.ค. 69 เหลือ 7 วัน) — { leadId, name, verdict } · verdict.hold = จองไว้
 
   leads.forEach(lead => {
     const leadId = lead['Lead ID'];
