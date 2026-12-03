@@ -12334,6 +12334,7 @@ const PRODUCT_ADS_ITEMS = [
   {key:'D3K2',       label:'D3 + K2',            skus:['HM-D3K2-01'], color:'var(--series-6)'},   // 9 พ.ย. 69
   {key:'Fiber',      label:'Fiber',              skus:[], color:'var(--series-8)'},
   {key:'การรับรู้',   label:'การรับรู้',           skus:[], color:'var(--text-muted)'},   // 23 พ.ย. 69: แคมเปญรับรู้ เช่น HYLME is Hiring (คอลัมน์สุดท้ายในชีต)
+  {key:'โปรคละ',     label:'โปรคละ',             skus:[], color:'var(--seq-250)'},   // 3 ธ.ค. 69 (owner): แคมเปญโปรหลายสินค้า (3+1, 6+2, คละ) ไม่แบ่งเข้าสินค้า — ไม่มี SKU จึงไม่มี %cost ของตัวเอง
 ];
 /* ลำดับด้านบน = ลำดับคอลัมน์ในชีต "Ads SpendProduct" (14 พ.ย. 69) — ใช้ตอนวางตารางโดยไม่มีหัวตาราง
    เดิม Fiber อยู่ก่อน EVOO(ซ)/D3K2 แต่ในชีต Fiber อยู่ท้ายสุด -> วางแบบไม่มีหัว ค่าของ EVOO(ซ) ไปลง Fiber, D3K2 ไปลง EVOO(ซ) */
@@ -12416,7 +12417,7 @@ function prodAdsHistory(){const el=document.getElementById('prodAdsHistory');if(
    ไฟล์เดียวเติมทั้ง Ads รายเพจ (ค่าแอด + ยอดทัก = การสนทนาผ่านการส่งข้อความที่เริ่มขึ้น) และ Ads แยกสินค้า
    กติกาหามาจากชีตที่เจ้าของทำเอง 1–22 พ.ย. 69: ตรงทุกวัน ยกเว้นวันที่จดก่อนยอดนิ่ง และ 5/11 ที่ชีตสลับ GABA/Mag
    - Hiring = การรับรู้ · Pre-Order + ชื่อสินค้า = สินค้านั้น · Pre-Order รวม (365D) = ดูชื่อโฆษณา/ชุดโฆษณา
-   - 3+1 = ครึ่ง Daily Oils ครึ่ง Gluta · EVOO/Olive = EVOO(ข) · ไม่มีชื่อสินค้า (ภาพเปิดขาย คลิปรีวิว ฯลฯ) = Daily Oils
+   - โปรหลายสินค้า (3+1, 6+2, 4+2, คละ, โปร…) = โปรคละ (3 ธ.ค. 69 owner — เดิมแบ่งครึ่ง Daily Oils/Gluta แล้วยอดรวมเกินจริง) · EVOO/Olive = EVOO(ข) · ไม่มีชื่อสินค้า (ภาพเปิดขาย คลิปรีวิว ฯลฯ) = Daily Oils
    - เพจ = "เพจ xxx" ในชื่อแคมเปญ · แคมเปญที่ไม่บอกเพจ ให้คนนำเข้าเลือกครั้งเดียวแล้วจำไว้ (ไม่เดา) */
 const META_ADS_PAGE_FIXED = {'HYLME is Hiring | Marketing Manager':'ไขมัน'};   // ชื่อไม่บอกเพจ — ในชีตเจ้าของลงเพจไขมัน
 const META_ADS_PAGE_KEY = 'hylme_meta_ads_page_map_v1';
@@ -12441,7 +12442,7 @@ function metaAdsSplitRow(camp,adset,ad){
  const c=String(camp||'').toLowerCase();
  if(/hiring/.test(c))return {parts:[['การรับรู้',1]],rule:'hiring'};
  if(/pre[\s-]?order/.test(c)){const p=metaAdProduct(c)||metaAdProduct(ad)||metaAdProduct(adset);return p?{parts:[[p,1]],rule:'preorder'}:{parts:[],rule:'unknown'};}
- if(/3\s*\+\s*1/.test(c))return {parts:[['Daily Oils',.5],['Gluta',.5]],rule:'promo'};
+ if(/\d\s*\+\s*\d|คละ|โปร/.test(c))return {parts:[['โปรคละ',1]],rule:'promo'};
  if(/gluta|กลูต้า/.test(c))return {parts:[['Gluta',1]],rule:'gluta'};
  if(/mag(nesium)?\s*30|glycinate/.test(c))return {parts:[['Mag 30',1]],rule:'mag30'};
  if(/fiber|ไฟเบอร์/.test(c))return {parts:[['Fiber',1]],rule:'fiber'};

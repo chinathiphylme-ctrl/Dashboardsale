@@ -39,8 +39,9 @@ const r = ctx.build(csv, {});
 const P = (d, k) => (r.productRows.find((x) => x.date === d && x.product === k) || {}).cost;
 const G = (d, p) => r.pageRows.find((x) => x.date === d && x.page === p) || {};
 ok(r.dates.join() === '2026-11-10,2026-11-11', 'one result per day in the file');
-ok(Math.abs(P('2026-11-10', 'Daily Oils') - (232.58 + 100 + 451.59)) < 0.011, 'Daily = Daily campaigns + campaigns without a product name + half of 3+1');
-ok(Math.abs(P('2026-11-10', 'Gluta') - 451.59) < 0.011, '3+1 promo: other half to Gluta (owner sheet 10/11)');
+// 3 ธ.ค. 69 (owner): โปรหลายสินค้า (3+1/6+2/คละ) = แถว โปรคละ ทั้งก้อน — เดิมแบ่งครึ่ง Daily/Gluta
+ok(Math.abs(P('2026-11-10', 'Daily Oils') - (232.58 + 100)) < 0.011, 'Daily = Daily campaigns + campaigns without a product name (3+1 not included)');
+ok(Math.abs(P('2026-11-10', 'โปรคละ') - 903.18) < 0.011 && !P('2026-11-10', 'Gluta'), '3+1/6+2 promo: whole campaign to โปรคละ, nothing to Gluta');
 ok(P('2026-11-10', 'EVOO(ข)') === 1118.33, 'EVOO / Olive campaigns = EVOO(ข)');
 ok(Math.abs(P('2026-11-10', 'GABA') - (761.08 + 121.07)) < 0.011, 'Pre-Order GABA + GABA ads inside the 365D campaign');
 ok(P('2026-11-10', 'Mag 60') === 106.43 && P('2026-11-10', 'D3K2') === 95.12 && P('2026-11-10', 'EVOO(ซ)') === 727.61, 'Mag 60 / D3K2 / Pocket EVOO = EVOO(ซ)');
