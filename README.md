@@ -5,7 +5,11 @@
 - กด 🔒 มุมบนซ้าย แล้วใส่รหัส จะสลับเป็นข้อมูลจริง ถึงจะ **ดาวน์โหลด / export Excel / เข้าหลังบ้าน** ได้
 
 ## ข้อมูลอยู่ที่ไหน
-ข้อมูลอยู่ใน **database (Neon Postgres)** ไม่ได้ฝังใน `index.html` และไม่ได้ commit ลง git
+ข้อมูลอยู่ใน **database (Supabase Postgres, schema `hylme_dash` — ย้ายจาก Neon 17 พ.ย. 69)** ไม่ได้ฝังใน `index.html` และไม่ได้ commit ลง git
+ตัวกลาง = Supabase Edge Function `hylme-dash` (`supabase/functions/hylme-dash/index.ts`) · `api/` คือ Neon Function เดิม (เก็บไว้อ้างอิง)
+
+**คลังข้อมูลสำหรับวิเคราะห์ (2 ธ.ค. 69):** [`warehouse/README.md`](warehouse/README.md) — ตาราง SQL ในเครื่อง ตัวเลขตรง dashboard ·
+ภาพรวมระบบ [`docs/data/architecture.md`](docs/data/architecture.md) · นิยามตัวชี้วัด [`docs/data/metrics.md`](docs/data/metrics.md)
 
 | ส่วน | อยู่ที่ | ใครเปิดได้ |
 |---|---|---|
@@ -14,7 +18,7 @@
 | ค่าตรวจรหัส | ตาราง `vault` — เก็บแค่ sha256 ของ token ที่คำนวณจากรหัส | — |
 
 - เก็บย้อนหลัง 20 รอบล่าสุด · ใส่รหัสผิด 20 ครั้งใน 15 นาที IP นั้นจะถูกพัก 15 นาที
-- ตัวกลางระหว่างหน้าเว็บกับ database = Neon Function `api/index.mjs` (project `hylme-dashboard`)
+- ตัวกลางระหว่างหน้าเว็บกับ database = Supabase Edge Function `hylme-dash` (ก่อน 17 พ.ย. 69 = Neon Function `api/index.mjs`)
 
 | ไฟล์ | ขึ้น git? | คืออะไร |
 |---|---|---|

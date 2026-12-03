@@ -1,0 +1,113 @@
+version: 2
+models:
+  - name: fct_orders
+    description: "One row per order counted as a sale on the dashboard (after cancellations, MC returns and cross-system duplicates). Monthly totals equal the dashboard (tested)."
+    columns:
+      - name: order_id
+        description: "Dashboard Lead ID: PK-<n> Pancake, GS-... GoSell, OLD-... old Google Sheet, L... CRM"
+        tests: [unique, not_null]
+      - name: order_date
+        description: "Date the order counts on the dashboard (วันนับยอด, Bangkok time)"
+        tests: [not_null]
+      - {name: dash_seq, description: "Position of the order in the dashboard list (1..n) - tie-break when one customer has two orders on the same day"}
+      - {name: ordered_at, description: "Create Datetime from the source system"}
+      - {name: purchased_at, description: "Lead Purchase Date from the source system"}
+      - name: customer_id
+        description: "Stable customer id (HMAC of the dashboard customer key). Null = marketplace / no phone"
+        tests:
+          - relationships: {arguments: {to: ref('dim_customers'), field: customer_id}}
+      - {name: channel, description: "Channel label exactly as the dashboard shows it (channelLabel)"}
+      - {name: team, description: "admin / crm / telesales / other (dashboard teamOfLead)"}
+      - {name: salesperson, description: "Person label the dashboard uses"}
+      - {name: source_system, description: "Source field of the order file (GoSell, Pancake, MyCloud, Google Sheet ...)"}
+      - {name: payment_method, description: "Dashboard paymentMethodOf: COD / โอนเงิน / Marketplace / ไม่ระบุ"}
+      - {name: sales_ex_vat, description: "Lead Value after the dashboard reconciliation and order edits, before VAT"}
+      - {name: sales_incl_vat, description: "sales_ex_vat x 1.07 - the number the dashboard sums as sales"}
+      - {name: is_returning, description: "Customer bought on an earlier day (dashboard isReturningOrder)"}
+      - {name: province, description: "Province from the customer account, GoSell province, or found in the address"}
+  - name: fct_order_items
+    description: "Product lines of the orders in fct_orders"
+    columns:
+      - name: order_id
+        tests:
+          - not_null
+          - relationships: {arguments: {to: ref('fct_orders'), field: order_id}}
+      - {name: line_no, description: "1.. within the order"}
+      - {name: sku, description: "Product Code (trimmed)"}
+      - {name: product_name, description: "Product Name as in the order file"}
+      - {name: product_short, description: "Dashboard short product name (product mix)"}
+      - {name: promo, description: "Dashboard promotion label"}
+      - {name: qty}
+      - {name: unit_price}
+      - {name: discount}
+      - {name: value_ex_vat, description: "Value Before VAT after reconciliation"}
+      - {name: line_incl_vat, description: "value_ex_vat x 1.07 (dashboard product revenue)"}
+      - {name: line_gross, description: "What the customer paid for the line (__grossOut, else value x 1.07)"}
+  - name: dim_customers
+    description: "One row per identified customer (phone, or GoSell customer id when no phone)"
+    columns:
+      - name: customer_id
+        tests: [unique, not_null]
+      - {name: key_type, description: "P = phone, C = GoSell customer id"}
+      - {name: first_order_date, description: "First purchase day in the whole data (dashboard firstDateByKey)"}
+      - {name: last_order_date}
+      - {name: orders, description: "Counted orders"}
+      - {name: sales_incl_vat}
+      - {name: province, description: "Province of the latest order that has one"}
+  - name: customer_pii
+    description: "LOCAL ONLY. Name / phone / address per customer_id. Never upload or share."
+    columns:
+      - name: customer_id
+        tests:
+          - unique
+          - not_null
+          - relationships: {arguments: {to: ref('dim_customers'), field: customer_id}}
+      - {name: name}
+      - {name: phone, description: "Main phone (linked phones already merged)"}
+      - {name: address, description: "Address of the latest order"}
+      - {name: province}
+  - name: fct_cancellations
+    description: "Orders taken out of sales by the cancel registry (dashboard ยกเลิก card)"
+    columns:
+      - name: order_id
+        tests: [unique, not_null]
+      - {name: order_date}
+      - {name: how, description: "How the cancel was matched (__cancelHow)"}
+      - {name: is_manual, description: "An admin decided it by hand"}
+      - {name: sales_incl_vat, description: "Value removed from sales"}
+  - name: fct_returns
+    description: "Rows of the MC return page (ตีกลับ / ไม่รับของ)"
+    columns:
+      - name: return_row
+        tests: [unique, not_null]
+      - {name: mc_no}
+      - {name: return_date}
+      - {name: order_date}
+      - {name: customer_id, description: "Matched with the dashboard phone normaliser; null when not a known customer"}
+      - {name: status}
+      - {name: reason}
+      - {name: amount}
+  - name: dim_products
+    description: "One row per SKU seen in counted orders; names from the latest order"
+    columns:
+      - name: sku
+        tests: [unique, not_null]
+  - name: fct_conversations
+    description: "Admin site: one row per chat per day"
+    columns:
+      - {name: day, tests: [not_null]}
+      - {name: conversation_id, tests: [not_null]}
+  - name: fct_tag_daily
+    description: "Admin site: tag counts per page per day"
+  - name: dim_tag_groups
+    description: "Admin site tag groups"
+  - name: bridge_order_chat
+    description: "Pancake order to chat pairs from the admin site"
+    columns:
+      - name: order_id
+        tests:
+          - not_null
+          - relationships: {arguments: {to: ref('fct_orders'), field: order_id}, config: {severity: warn}}
+      - {name: in_fct_orders, description: "False = cancelled, returned, or newer than the dashboard round"}
+  - name: rpt_pancake_daily_vs_admin
+    description: "Report: Pancake orders per day, warehouse vs admin-site upload (evidence for phase 2)"

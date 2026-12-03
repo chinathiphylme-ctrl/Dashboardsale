@@ -1,0 +1,8 @@
+# run.py points HYLME_DW_PATH at the file it is building (private/warehouse/hylme.next.duckdb).
+hylme:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('HYLME_DW_PATH') }}"
+      threads: 1

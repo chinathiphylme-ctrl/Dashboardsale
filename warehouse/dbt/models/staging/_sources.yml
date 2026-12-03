@@ -1,0 +1,32 @@
+version: 2
+sources:
+  - name: raw
+    schema: raw
+    description: "Loaded by run.py from private/warehouse/raw/ as exported, not cleaned. Local only: may contain names and phones."
+    tables:
+      - {name: legacy_orders, description: "Dashboard recomputeDataset() -> DATA.historyLeads (counted orders), one row per order"}
+      - {name: legacy_order_items, description: "DATA.historyProducts: product lines of counted orders"}
+      - {name: legacy_cancelled, description: "DATA.cancelledLeads: orders taken out of sales by the cancel registry"}
+      - {name: legacy_customers, description: "DATA.custInfoByKey + firstDateByKey (no PII)"}
+      - {name: legacy_customer_pii, description: "Name, phone, address per customer: the only PII file"}
+      - {name: legacy_returns, description: "MC return page rows, customer resolved with the dashboard phone normaliser"}
+      - {name: legacy_monthly, description: "DATA.months: what the dashboard shows per month (reconciliation)"}
+      - {name: dash_manifest, description: "Export manifest: round and the dashboard all-teams totals"}
+      - {name: dash_leads}
+      - {name: dash_products}
+      - {name: dash_contacts}
+      - {name: dash_accounts}
+      - {name: dash_leads_contacts}
+      - {name: dash_files}
+      - {name: dash_file_parts}
+      - {name: dash_returns}
+      - {name: dash_return_decisions}
+      - {name: dash_order_edits}
+      - {name: dash_customer_links}
+      - {name: admin_conversations, description: "Admin site: one row per chat per day"}
+      - {name: admin_tag_daily}
+      - {name: admin_tag_groups}
+      - {name: admin_order_chats, description: "Admin site: Pancake order to chat pairs (order_id without the PK- prefix)"}
+      - {name: admin_pancake_orders, description: "Admin site: Pancake orders uploaded by hand (order_id without the PK- prefix)"}
+      - {name: admin_customer_quotes}
+      - {name: admin_uploads}

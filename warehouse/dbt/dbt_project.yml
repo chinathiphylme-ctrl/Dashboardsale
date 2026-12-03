@@ -1,0 +1,16 @@
+name: hylme
+version: '1.0.0'
+profile: hylme
+model-paths: [models]
+test-paths: [tests]
+macro-paths: [macros]
+target-path: target
+clean-targets: [target]
+vars:
+  prev_orders: 0          # orders in the previous good build (run.py passes it) - guards against a half-broken export
+models:
+  hylme:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table
