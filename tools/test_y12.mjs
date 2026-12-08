@@ -46,6 +46,21 @@ const card = ctx.y12Card(NOW);
 ok(card.includes('ยอดขายจริง') && card.includes('พร้อมซื้อ') && card.includes('ยังไม่เคยติดต่อ'), 'legend: actual sales + the 4 stages');
 ok(card.includes('data-y12w="all"') && card.includes('data-y12w="crm"') && card.includes('ไม่ใช่ยอดขาย'), 'switch company / CRM team; says pipeline is not sales');
 ok((card.match(/<tr data-y12r=/g) || []).length === 12, 'table view: one row per month');
+// owner 8 Dec 2026: "คาดว่าจะได้" — the CRM sends x_<stage> (value x the real buy share after a call); bars use it, the full value stays in the text
+ctx.y12LoadTargets(null); ctx.y12SetTarget(0);
+ctx.CRM_PIPE = { '2026-11': { appt: 10000, talk: 400000, noans: 300000, new: 500000, won: 90000, x_appt: 1000, x_talk: 40000, x_noans: 21000, x_new: 35000 },
+  '2026-10': { appt: 2000, talk: 100000, noans: 50000, new: 80000 } };
+R = ctx.y12Rows(NOW);
+ok(R[11].pipe === 1000 + 40000 + 21000 + 35000 && R[11].full === 1210000 && R[11].est, 'expected: this month uses x_ values, full value kept');
+ok(R[10].pipe === Math.round(2000 * 0.1) + Math.round(100000 * 0.1) + Math.round(50000 * 0.07) + Math.round(80000 * 0.07) && R[10].full === 232000,
+  'a month without x_ uses the newest shares');
+let ec = ctx.y12Card(NOW);
+ok(ec.includes('คาดว่าจะได้ ฿97,000') && ec.includes('ลูกค้าในคิวทั้งหมด ฿1,210,000'), 'headline: expected first, full value second');
+ok(ec.includes('ยังไม่ตกลง 10%') && ec.includes('เงียบไปแล้ว 7%'), 'note shows the real buy shares');
+ok(ctx.y12Svg(R).includes('8.7 หมื่น') === false && ctx.y12Svg(R).includes('9.7 หมื่น'), 'bar label = expected total');
+ctx.CRM_PIPE = { '2026-11': { appt: 4133, talk: 266228, noans: 201268, new: 394331 } };
+R = ctx.y12Rows(NOW);
+ok(R[11].pipe === R[11].full && !R[11].est && !ctx.y12Card(NOW).includes('คาดว่าจะได้'), 'no x_ anywhere: full value as before');
 ctx.CRM_PIPE = { 'bad': { appt: 1 } };
 ok(ctx.y12Rows(NOW)[11].pipe === 0 && /data-y12w="crm"[^>]*disabled/.test(ctx.y12Card(NOW)), 'bad or missing CRM data: no pipeline, CRM switch off');
 // wiring

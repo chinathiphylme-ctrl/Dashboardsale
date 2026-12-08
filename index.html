@@ -17038,14 +17038,22 @@ function y12Money(v){ v = +v || 0; const a = Math.abs(v), f = x => x.toFixed(1).
   return a >= 1e6 ? f(v/1e6) + ' ล้าน' : a >= 1e5 ? f(v/1e5) + ' แสน' : a >= 1e4 ? f(v/1e4) + ' หมื่น' : Math.round(v).toLocaleString('th-TH'); }
 function y12Baht(v){ return '฿' + Math.round(+v || 0).toLocaleString('th-TH'); }
 function y12Esc(t){ return String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+/* คาดว่าจะได้ (8 ธ.ค. 69, เจ้าของ: "pipeline ดูไม่จริง"): CRM ส่ง x_<ขั้น> = มูลค่าขั้นนั้น x สัดส่วนลูกค้าที่ซื้อจริงภายใน 21 วันหลังสายสุดท้าย
+   y12Ratio = สัดส่วนของเดือนล่าสุดที่มี x_ — เดือนที่ไม่มี x_ (ก่อน 8 ธ.ค.) ใช้สัดส่วนนี้ แท่งจะได้เทียบกันได้ · ไม่มีเลย = มูลค่าเต็มแบบเดิม */
+function y12Ratio(pipe){ const r = {};
+  Object.keys(pipe || {}).sort().forEach(mk => { const p = pipe[mk] || {}; Y12_ST.forEach(([k]) => { if(typeof p['x_' + k] === 'number' && p['x_' + k] >= 0 && p[k] > 0) r[k] = p['x_' + k] / p[k]; }); });
+  return r; }
 function y12Rows(now){
   now = now || new Date();
   const pipe = y12Pipe() || {}, sales = new Map(((typeof DATA !== 'undefined' && DATA && DATA.months) || []).map(m => [m.key, +m.sales || 0]));
+  const ratio = y12Ratio(pipe), est = Object.keys(ratio).length > 0;
   const out = [];
   for(let i = 11; i >= 0; i--){
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1), mk = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'), p = pipe[mk] || {};
-    const st = Y12_ST.map(x => [x[0], typeof p[x[0]] === 'number' && p[x[0]] > 0 ? p[x[0]] : 0]);
+    const full = Y12_ST.map(x => [x[0], typeof p[x[0]] === 'number' && p[x[0]] > 0 ? p[x[0]] : 0]);
+    const st = full.map(([k, v]) => [k, typeof p['x_' + k] === 'number' && p['x_' + k] >= 0 ? p['x_' + k] : ratio[k] != null ? Math.round(v * ratio[k]) : v]);
     out.push({ mk, label: Y12_TH[d.getMonth()] + ' ' + String(d.getFullYear() + 543).slice(2), cur: i === 0, st, pipe: st.reduce((a, x) => a + x[1], 0),
+      full: full.reduce((a, x) => a + x[1], 0), est,
       sale: y12Scope === 'crm' ? (typeof p.won === 'number' && p.won >= 0 ? p.won : null) : (sales.get(mk) || 0) });
   }
   return out;
@@ -17069,7 +17077,7 @@ function y12Svg(R){
     if(r.pipe > 0){
       let acc = 0;
       r.st.forEach(([k, v]) => { if(v <= 0) return; const y1 = Y(acc + v), h = Y(acc) - y1; acc += v; const s = Y12_ST.find(x => x[0] === k);
-        g += `<rect x="${x1}" y="${y1}" width="${bw}" height="${Math.max(1, h - 2)}" rx="3" fill="${s[2]}" data-y12s="${r.mk}:${k}"><title>${r.label} · pipeline: ${s[1]} ${y12Baht(v)}</title></rect>`; });
+        g += `<rect x="${x1}" y="${y1}" width="${bw}" height="${Math.max(1, h - 2)}" rx="3" fill="${s[2]}" data-y12s="${r.mk}:${k}"><title>${r.label} · pipeline${r.est ? ' คาดว่าจะได้' : ''}: ${s[1]} ${y12Baht(v)}</title></rect>`; });
       if(r.cur) lab += `<text x="${x1 + bw / 2}" y="${Y(r.pipe) - 6}" text-anchor="middle" class="y12-lb y12-mut">${y12Money(r.pipe)}</text>`;
     }
     g += `<text x="${L + i * cw + cw / 2}" y="${H - B + 18}" text-anchor="middle" class="y12-ax${r.cur ? ' y12-now' : ''}">${r.label}</text>` +
@@ -17081,19 +17089,19 @@ function y12Svg(R){
 }
 function y12Card(now){
   const R = y12Rows(now), c = R[11], hasCrm = !!y12Pipe(), tgt = y12Target();
-  const head = `${c.label}: ยอดขาย${y12Scope === 'crm' ? 'ทีม CRM' : ''} ${c.sale == null ? '—' : y12Baht(c.sale)}` + (c.pipe ? ` · pipeline CRM ${y12Baht(c.pipe)} (พร้อมซื้อ ${y12Baht(c.st[0][1])})` : '') +
+  const head = `${c.label}: ยอดขาย${y12Scope === 'crm' ? 'ทีม CRM' : ''} ${c.sale == null ? '—' : y12Baht(c.sale)}` + (c.pipe ? ` · pipeline CRM ${c.est ? 'คาดว่าจะได้ ' : ''}${y12Baht(c.pipe)} (พร้อมซื้อ ${y12Baht(c.st[0][1])})` + (c.est && c.full ? ` · ลูกค้าในคิวทั้งหมด ${y12Baht(c.full)}` : '') : '') +
     (tgt && c.sale != null ? ` · ${c.sale >= tgt ? 'ถึงเป้าแล้ว' : 'ยังขาดอีก ' + y12Baht(tgt - c.sale)} จากเป้า ${y12Baht(tgt)}` : '') + ' (เดือนยังไม่จบ)';
   const leg = `<span><i style="background:var(--series-1)"></i>ยอดขายจริง</span>` + Y12_ST.map(x => `<span><i style="background:${x[2]}"></i>${x[1]}</span>`).join('');
   const rows = R.map(r => `<tr data-y12r="${r.mk}"><td>${r.label}</td><td style="text-align:right">${r.sale == null ? '—' : y12Baht(r.sale)}</td>` +
-    r.st.map(x => `<td style="text-align:right">${x[1] ? y12Baht(x[1]) : '—'}</td>`).join('') + `<td style="text-align:right">${r.pipe ? y12Baht(r.pipe) : '—'}</td></tr>`).join('');
+    r.st.map(x => `<td style="text-align:right">${x[1] ? y12Baht(x[1]) : '—'}</td>`).join('') + `<td style="text-align:right">${r.pipe ? y12Baht(r.pipe) : '—'}</td>` + (r.est ? `<td style="text-align:right">${r.full ? y12Baht(r.full) : '—'}</td>` : '') + `</tr>`).join('');
   return `<div class="card-head"><div><h3>ยอดขาย 12 เดือน และ pipeline ของ CRM</h3><div class="card-sub">${y12Esc(head)}</div></div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
         <div class="seg" style="padding:2px;"><button data-y12w="all" class="${y12Scope === 'all' ? 'active' : ''}" style="padding:6px 11px;font-size:12px;">ทั้งบริษัท</button><button data-y12w="crm" class="${y12Scope === 'crm' ? 'active' : ''}" style="padding:6px 11px;font-size:12px;"${hasCrm ? '' : ' disabled title="ยังไม่มีข้อมูลจาก CRM"'}>ทีม CRM / Telesales</button></div>
         <button class="table-toggle" data-target="y12Table">ดูตาราง</button></div></div>
     <div class="y12-leg">${leg}</div>
     <div class="y12-plot">${y12Svg(R)}</div>
-    <p class="y12-note">แท่งทึบ = ยอดขายจริง${y12Scope === 'crm' ? ' ของช่องทาง CRM / Telesales (ยอดที่ CRM ส่งมา)' : ' ทุกช่องทาง (ยอดในแดชบอร์ดนี้)'} · แท่งข้าง ๆ = pipeline ของ CRM คือมูลค่าลูกค้าที่ทีมกำลังติดตาม (ยอดเฉลี่ยต่อบิลของลูกค้าแต่ละคน) <b>ยังไม่ใช่ยอดขาย</b> · เดือนที่ผ่านไปแล้วเป็นภาพ pipeline ตอนสิ้นเดือน (เริ่มเก็บ พ.ย. 69)${hasCrm ? '' : ' · ยังไม่มีข้อมูลจาก CRM ในรอบนี้'}</p>
-    <div id="y12Table" style="display:none;margin-top:10px;" class="scroll-table"><table class="order-table"><thead><tr><th>เดือน</th><th style="text-align:right">ยอดขายจริง</th>${Y12_ST.map(x => `<th style="text-align:right">${x[1]}</th>`).join('')}<th style="text-align:right">pipeline รวม</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="y12-note">แท่งทึบ = ยอดขายจริง${y12Scope === 'crm' ? ' ของช่องทาง CRM / Telesales (ยอดที่ CRM ส่งมา)' : ' ทุกช่องทาง (ยอดในแดชบอร์ดนี้)'} · แท่งข้าง ๆ = pipeline ของ CRM ${c.est ? `<b>คาดว่าจะได้</b> = มูลค่าลูกค้าแต่ละขั้น (ยอดเฉลี่ยต่อบิล) x สัดส่วนที่ซื้อจริงภายใน 21 วันหลังโทร: ${y12Esc(Y12_ST.filter(([k]) => y12Ratio(y12Pipe())[k] != null).map(([k, n]) => n + ' ' + Math.round(y12Ratio(y12Pipe())[k] * 100) + '%').join(' · '))} (พร้อมซื้อที่ข้อมูลยังน้อยใช้อัตราของยังไม่ตกลง · ยังไม่เคยติดต่อใช้อัตราของเงียบไปแล้ว) — ถ้าทุกคนซื้อ 1 บิลจะเป็น ${y12Baht(c.full)}` : 'คือมูลค่าลูกค้าที่ทีมกำลังติดตาม (ยอดเฉลี่ยต่อบิลของลูกค้าแต่ละคน)'} <b>ยังไม่ใช่ยอดขาย</b> ·เดือนที่ผ่านไปแล้วเป็นภาพ pipeline ตอนสิ้นเดือน (เริ่มเก็บ พ.ย. 69)${hasCrm ? '' : ' · ยังไม่มีข้อมูลจาก CRM ในรอบนี้'}</p>
+    <div id="y12Table" style="display:none;margin-top:10px;" class="scroll-table"><table class="order-table"><thead><tr><th>เดือน</th><th style="text-align:right">ยอดขายจริง</th>${Y12_ST.map(x => `<th style="text-align:right">${x[1]}</th>`).join('')}<th style="text-align:right">pipeline ${c.est ? 'คาดว่าจะได้' : 'รวม'}</th>${c.est ? '<th style="text-align:right">ลูกค้าในคิวทั้งหมด</th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div>
     ${y12Shared() ? `<p class="y12-note">เป้า${y12Scope === 'crm' ? 'ทีม CRM' : 'ทั้งบริษัท'} ${y12Baht(tgt)}${y12PipeTarget() ? ' · เป้า pipeline ' + y12Baht(y12PipeTarget()) : ''} — ตั้งจาก CRM (แท็บข้อมูล → เป้าทีมต่อเดือน · เจ้าของ / GM) ทั้งทีมเห็นเหมือนกัน</p>` :
     `<details class="y12-set"><summary>ตั้งเป้ายอดขายต่อเดือน (${y12Scope === 'crm' ? 'ทีม CRM' : 'ทั้งบริษัท'} · เก็บในเครื่องนี้ — ถ้าตั้งใน CRM แล้วจะใช้ของทีมแทน)</summary>
       <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap;"><input type="number" min="0" step="10000" id="y12Tgt" value="${tgt || ''}" placeholder="เช่น 300000" style="padding:6px 10px;border-radius:10px;border:1px solid var(--glass-line);background:transparent;color:inherit;width:160px;"><button class="btn" id="y12TgtSave">บันทึกเป้า</button></div></details>`}`;
