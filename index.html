@@ -1250,10 +1250,17 @@
 .jump-bar button{ font:inherit; font-size:12.5px; font-weight:600; padding:6px 14px; border-radius:99px; border:1px solid var(--border); background:var(--surface-2); color:var(--text-secondary); cursor:pointer; }
 .jump-bar button:hover{ color:var(--text-primary); border-color:var(--text-muted); }
 .premium-section-head{ scroll-margin-top:72px; }
-.ov-pair{ display:flex; gap:16px; flex-wrap:wrap; align-items:flex-start; margin-bottom:16px; }
-.ov-pair > div{ flex:1 1 440px; min-width:0; }
+/* เป้า + สต็อก วางคู่ สูงเท่ากันพอดี (เจ้าของ 9 ธ.ค. 69: "ยังลอย ... ให้ทุกอย่างมัน fit") — ข้อในการ์ดเป้าเรียงแนวตั้งเต็มความสูง */
+.ov-pair{ display:flex; gap:16px; flex-wrap:wrap; align-items:stretch; margin-bottom:16px; }
+.ov-pair > div{ display:flex; min-width:0; }
+.ov-pair > #salesTargetRow{ flex:1 1 300px; container-type:inline-size; }
+.ov-pair > #stockRow{ flex:1.8 1 560px; }
 .ov-pair > div:empty{ display:none; }
-.ov-pair .st-card{ margin-bottom:0; }
+.ov-pair .st-card{ flex:1; margin-bottom:0; display:flex; flex-direction:column; }
+.ov-pair .st-grid{ grid-template-columns:1fr; flex:1; align-content:space-between; gap:12px; }
+.ov-pair .st-val{ margin:0 0 5px; }
+.sk-tbl .sk-name{ white-space:nowrap; }
+@container (min-width:620px){ .ov-pair .st-grid{ grid-template-columns:repeat(3, minmax(0, 1fr)); align-content:start; } }   /* การ์ดเป้าเต็มแถว (จอแคบ ตกมาอยู่คนละแถวกับสต็อก) -> กลับเป็น 3 ช่องแนวนอน */
 .fold-card{ margin-bottom:14px; }
 .fold-card > summary.fold-sum{ list-style:none; cursor:pointer; display:flex; align-items:baseline; gap:10px; }
 .fold-card > summary.fold-sum::-webkit-details-marker{ display:none; }

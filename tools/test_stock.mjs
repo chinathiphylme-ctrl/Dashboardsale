@@ -77,7 +77,7 @@ ok(!r['Pocket EVOO'], 'not counted and not sold lately -> hidden');
 ok(!ctx.S(ledger, [L('Magnesium Glycinate', '2026-11-24', 2)], '2026-12-09').some((o) => o.p === 'Magnesium Glycinate'), 'never counted, sold only last month (before the last 7 days) -> hidden');
 ok(!html.includes('class="sk-how"') && html.includes('<tr title="${E(how)}"><td class="sk-name">${E(o.p)}</td>'), 'how-it-was-counted text only in the hover tooltip');
 ok(html.includes(`'<span class="sk-tag sk-bad">พรีออเดอร์ รอของเข้า</span>'`), 'pre-order tag without repeating the number');
-ok(/\.ov-pair\{[^}]*align-items:flex-start/.test(html) && !/\.ov-pair \.st-card\{[^}]*height:100%/.test(html), 'target card keeps its own height next to the stock table');
+ok(/\.ov-pair\{[^}]*align-items:stretch/.test(html) && /\.ov-pair \.st-grid\{[^}]*grid-template-columns:1fr/.test(html) && /@container \(min-width:620px\)/.test(html), 'target and stock same height (target items stacked); target full row -> 3 across');
 const pre = ctx.S({ rows: [{ d: '2026-12-09', p: 'GABA', t: 'count', q: -116 }] }, [L('GABA', '2026-12-10', 4)], '2026-12-10')[0];
 ok(pre.left === -120 && pre.status === 'pre', 'negative = pre-order waiting for stock');
 ok(ctx.S({ rows: [{ d: '2026-12-09', p: 'X', t: 'count', q: 0 }] }, [], '2026-12-10')[0].status === 'out', 'zero = out');
