@@ -24,6 +24,10 @@ import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import vm from 'node:vm';
+import { cacheFile, getRound, rememberPublished } from './round_cache.mjs';
+import { loadConfig, pushPairs, readPairs } from './order_chats.mjs';
+import { pageStatFiles } from './pancake_pagestat.mjs';
+import { startWarehouse } from '../warehouse/hook.mjs';   // 3 Dec 2026 (owner OK): rebuild the warehouse in the background after a sync
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PAGE = path.join(ROOT, 'index.html');
@@ -33,6 +37,15 @@ const LOG = path.join(ROOT, 'private', 'pancake_sync.log');
 const V3 = process.env.HYLME_V3_DIR || 'C:\\Users\\HP05\\Downloads\\HYLME_CRM_V3';
 const AUTO_NAME = 'Pancake API (อัตโนมัติ)';
 const DAYS = 45;
+// (28 พ.ย. 69) Pancake แจ้งเตือนความปลอดภัย: ดูออเดอร์เกิน 5,000 รายการ/ชั่วโมง — 1 รอบอ่าน ~12-13 หน้า x 200 (~2,500 ออเดอร์)
+//   task ยังปลุกทุก 30 นาที แต่ดึง Pancake จริงห่างกันอย่างน้อย 55 นาที (= ชั่วโมงละรอบ) · ปุ่ม "ดึงตอนนี้" ข้ามได้ แต่ต้องห่างรอบก่อน 10 นาที
+const MIN_GAP_MIN = 55, FORCE_GAP_MIN = 10;
+// (30 พ.ย. 69) Pancake เตือนอีกครั้ง: ช่วง 00:00–06:00 เกณฑ์แค่ 2,000 รายการ/6 ชม. — รอบเดียว (~10 หน้า = 2,000 แถว) ก็เกินแล้ว
+//   -> ไม่ดึงอัตโนมัติช่วง 00:00–06:59 (เวลาไทย) รอบแรกของวันคือ 07:xx · กดปุ่ม "ดึงตอนนี้" เองยังดึงได้
+const NIGHT_FROM = 0, NIGHT_TO = 7;
+const LASTF = path.join(ROOT, 'private', 'pancake_sync_last.json');
+const FORCEF = path.join(ROOT, 'private', 'sync_force.flag');   // SYNC_PANCAKE_NOW.bat วางไฟล์นี้ก่อนสั่ง task
+const STAT_FROM = '2026-01-01';   // สถิติหน้าเพจจาก Pancake API (19 พ.ย. 69): ย้อนได้เท่าที่ API มี เติมรอบละ 40 วันต่อเพจ
 const run = promisify(execFile);
 const args = new Set(process.argv.slice(2));
 const b64 = (s) => Buffer.from(s, 'base64');
@@ -125,8 +138,38 @@ async function setup(cfg, HV) {
   await log('✅ เก็บกุญแจไว้ที่ private/sync_key.json แล้ว (เปลี่ยนรหัสผู้ดูแลเมื่อไร ต้องรัน --setup ใหม่)');
 }
 
+// (28 พ.ย. 69) ส่งคู่ออเดอร์↔แชทไปเว็บแอดมิน (hylme-admin) — ส่งไม่ได้ = เขียน log แล้วทำงานต่อตามเดิม ไม่กระทบแดชบอร์ด
+async function sendPairs(pairs) {
+  if (args.has('--dry-run')) { await log(`🧪 คู่ออเดอร์↔แชท ${pairs.length} ใบ (ไม่ส่ง)`); return; }
+  try {
+    const cfg2 = await loadConfig(path.join(ROOT, 'private', 'hylme_admin.json'));
+    if (!cfg2) { await log('⚠ ไม่ได้ส่งคู่ออเดอร์↔แชทไปเว็บแอดมิน — ยังไม่มี private/hylme_admin.json'); return; }
+    await log(`↗ ส่งคู่ออเดอร์↔แชท ${await pushPairs(cfg2, pairs)} ใบไปเว็บแอดมิน`);
+  } catch (e) { await log('⚠ ส่งคู่ออเดอร์↔แชทไม่สำเร็จ: ' + e.message); }
+}
+
+// เวลาที่ดึง Pancake ครั้งล่าสุด -> ยังไม่ถึงเวลา = ข้ามรอบนี้ (ไม่เรียก Pancake เลย)
+async function tooSoon() {
+  const force = args.has('--force') || existsSync(FORCEF);
+  if (existsSync(FORCEF)) await rm(FORCEF, { force: true });
+  let last = 0;
+  try { last = Date.parse(JSON.parse(await readFile(LASTF, 'utf8')).at) || 0; } catch {}
+  const hourTH = new Date(Date.now() + 7 * 3600e3).getUTCHours();
+  if (!force && hourTH >= NIGHT_FROM && hourTH < NIGHT_TO) {
+    await log(`↷ ข้ามรอบนี้ — ช่วงกลางคืน ${String(NIGHT_FROM).padStart(2, '0')}:00–${String(NIGHT_TO).padStart(2, '0')}:00 ไม่ดึง Pancake (เกณฑ์เตือนกลางคืนต่ำ)`);
+    return true;
+  }
+  const mins = (Date.now() - last) / 60000, gap = force ? FORCE_GAP_MIN : MIN_GAP_MIN;
+  if (last && mins >= 0 && mins < gap) {
+    await log(`↷ ข้ามรอบนี้ — ดึง Pancake ไปเมื่อ ${Math.floor(mins)} นาทีก่อน (ห่างได้ขั้นต่ำ ${gap} นาที)`);
+    return true;
+  }
+  return false;
+}
+
 async function sync(cfg, HV, pk, XLSX) {
   const B = HV._build;
+  if (await tooSoon()) return 0;
   if (!existsSync(KEYF)) throw new Error('ยังไม่ได้ตั้งค่า — รัน node tools/pancake_sync.mjs --setup ก่อน');
   const saved = JSON.parse(await readFile(KEYF, 'utf8'));
   const meta = await api(cfg, '/meta');
@@ -136,29 +179,52 @@ async function sync(cfg, HV, pk, XLSX) {
 
   // 1. ออเดอร์จาก Pancake API (ไฟล์แบบ export ของ Pancake)
   const tmp = path.join(os.tmpdir(), `hylme-pancake-${process.pid}.xlsx`);
+  const tmpChats = tmp.replace(/\.xlsx$/, '.chats.json');   // (28 พ.ย. 69) คู่ออเดอร์↔แชท สำหรับเว็บแอดมิน — ไม่มีข้อมูลลูกค้า
   const py = path.join(V3, '.runtime', 'python', 'python.exe');
+  await writeFile(LASTF, JSON.stringify({ at: new Date().toISOString() }), 'utf8');   // นับตั้งแต่เริ่มเรียก Pancake (ล้มกลางทางก็นับ)
   try {
-    await run(py, ['-I', path.join(V3, 'tools', 'pancake_export.py'), '--days', String(DAYS), '--out', tmp],
+    await run(py, ['-I', path.join(V3, 'tools', 'pancake_export.py'), '--days', String(DAYS), '--out', tmp, '--chats', tmpChats],
       { cwd: V3, env: { ...process.env, PYTHONUTF8: '1' }, timeout: 600000, maxBuffer: 1 << 24 });
     var wb = XLSX.read(await readFile(tmp), { type: 'buffer' });
-  } finally { await rm(tmp, { force: true }); }
+    var pairs = await readPairs(tmpChats);
+  } finally { await rm(tmp, { force: true }); await rm(tmpChats, { force: true }); }
   if (!pk.isPancakeWorkbook(wb)) throw new Error('ไฟล์จาก Pancake API ไม่ใช่รูปแบบ export ของ Pancake');
   const conv = pk.convertPancakeData(wb, AUTO_NAME);
   const fresh = Object.assign(conv.file, { autoSync: 'pancake-api', syncedAt: new Date().toISOString() });
   if (!fresh.leadsRows.length) throw new Error('ไม่มีออเดอร์จาก Pancake API — ไม่บันทึก');
+  await sendPairs(pairs);
 
   // 2. ข้อมูลรอบล่าสุดใน database
+  //    (17 พ.ย. 69) รอบที่มีในเครื่องแล้ว (round_cache) ไม่ดาวน์โหลดซ้ำ — ถามแค่ /snapshots
   const snaps = (await api(cfg, '/snapshots', { token })).snapshots || [];
-  const latestId = snaps.length ? snaps[0].id : null;
-  const full = await api(cfg, '/full' + (latestId ? '?id=' + latestId : ''), { token });
+  if (!snaps.length) throw new Error('ยังไม่มีข้อมูลใน database');
+  const latestId = snaps[0].id;
+  const RC = cacheFile(ROOT);
+  const got = await getRound(RC, cfg.api, snaps[0], (p) => api(cfg, p, { token }));
+  const full = got.full, pubJ = got.public;
   const real = JSON.parse(await B.decryptEnv(full.full_enc, key));
-  const pubJ = await api(cfg, '/public?id=' + full.id, { token });
   const pub = await B.gunzipJSON(pubJ.public_gz);
 
   const prev = (real.files || []).find((f) => f.autoSync === 'pancake-api');
+  // สถิติหน้าเพจ (19 พ.ย. 69) แทนการ export ไฟล์ทุกเช้า — ล้มเหลว = ใช้ของรอบก่อน ออเดอร์ทำงานต่อตามปกติ
+  const prevStat = (real.files || []).filter((f) => f.autoSync === 'pancake-pagestat');
+  let statFiles = prevStat, statWarn = '';
+  try {
+    const tokF = path.join(V3, 'private', 'Access Token.txt');
+    const tok = existsSync(tokF) ? (await readFile(tokF, 'utf8')).trim() : '';
+    const r = await pageStatFiles({ token: tok, prevFiles: prevStat, from: STAT_FROM, today: new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10) });
+    statFiles = r.files; statWarn = r.warn;
+  } catch (e) { statWarn = 'สถิติหน้า: ' + e.message; }
+  if (statWarn) await log('⚠ ' + statWarn);
+  const statSig = (fs) => JSON.stringify(fs.map((f) => [f.pageStat.pages[0].id, f.pageStat.byTime]));
+  const statsSame = statSig(prevStat) === statSig(statFiles);
   const sig = (f) => createHash('sha256').update(JSON.stringify([f.leadsRows, f.prodRows, f.contactsRows, f.accountsRows])).digest('hex');
-  if (prev && sig(prev) === sig(fresh)) { await log(`— ไม่มีออเดอร์เปลี่ยน (รอบ ${full.id}) · ${fresh.leadsRows.length} ออเดอร์`); return 0; }
-  const files = (real.files || []).filter((f) => f.autoSync !== 'pancake-api').concat([fresh]);
+  // CRM pipeline (25 พ.ย. 69): ยอดรวมต่อเดือนที่ CRM เก็บไว้ (ไม่มีข้อมูลลูกค้า) — ไปกับส่วนที่ทุกคนเห็น ใช้วาดกราฟยอดขาย 12 เดือน
+  const crmPipe = (await crmPipeFile()) ?? (pub.crmPipe || null);
+  const crmTargets = (await crmTargetsFile()) ?? (pub.crmTargets || null);   // เป้าทีมที่ตั้งใน CRM
+  const pipeSame = JSON.stringify(crmPipe) === JSON.stringify(pub.crmPipe || null) && JSON.stringify(crmTargets) === JSON.stringify(pub.crmTargets || null);
+  if (prev && sig(prev) === sig(fresh) && statsSame && pipeSame) { await log(`— ไม่มีออเดอร์เปลี่ยน (รอบ ${full.id}) · ${fresh.leadsRows.length} ออเดอร์`); startWarehouse(ROOT); return 0; }   // CRM calls / follow-ups may still have changed; the build skips if nothing did
+  const files = (real.files || []).filter((f) => f.autoSync !== 'pancake-api' && f.autoSync !== 'pancake-pagestat').concat([fresh], statFiles);
 
   // 3. ตัวกัน: เทียบก่อน/หลัง
   const before = pancakeDays(real.files || []), after = pancakeDays(files);
@@ -176,7 +242,7 @@ async function sync(cfg, HV, pk, XLSX) {
   if (oA < oB) why.push(`ออเดอร์รวมลดลง ${oB} -> ${oA}`);
   if (Math.abs(dOld) > 3000 || (gB > 0 && Math.abs(dOld) / gB > 0.01)) why.push(`ยอดของวันที่ผ่านไปแล้วเปลี่ยน ${dOld.toFixed(0)} บาท`);
   if (big > 30) why.push(`ออเดอร์ที่ยอดเปลี่ยนเกิน 50% มี ${big} ใบ`);
-  const summary = `ออเดอร์ Pancake ${oB} -> ${oA} (+${oA - oB}) · ยอดวันก่อน ${cut} เปลี่ยน ${dOld >= 0 ? '+' : ''}${dOld.toFixed(0)} บาท · ยอดเปลี่ยนเกิน 50%: ${big} ใบ`;
+  const summary = `ออเดอร์ Pancake ${oB} -> ${oA} (+${oA - oB}) · ยอดวันก่อน ${cut} เปลี่ยน ${dOld >= 0 ? '+' : ''}${dOld.toFixed(0)} บาท · ยอดเปลี่ยนเกิน 50%: ${big} ใบ` + (statFiles.length ? ` · สถิติหน้า ${statFiles.length} เพจ ${statFiles.map((f) => f.pageStat.dateList.length).join('/')} วัน ถึง ${statFiles[0].pageStat.to || '-'}` : '');
   if (why.length) { await log('⛔ ไม่บันทึก — ' + why.join(' · ') + ' | ' + summary); return 3; }
 
   // 4. ปิดชื่อ/เบอร์ + สแกนข้อมูลหลุด (เหมือนปุ่ม "บันทึกลง Database")
@@ -187,8 +253,12 @@ async function sync(cfg, HV, pk, XLSX) {
   const leaks = B.findLeaks(base, masked, masker.fakes());
   if (leaks.length) { await log('⛔ ไม่บันทึก — เจอข้อมูลจริงที่ยังไม่ถูกปิด ' + leaks.length + ' จุด'); return 4; }
   // ส่วนที่ทุกคนเห็นซึ่งไม่ได้มาจากไฟล์ (การแก้ออเดอร์แบบสาธารณะ / ads) ใช้ของรอบเดิมทั้งก้อน
-  for (const k of ['orderEdits', 'ads', 'productAds']) if (pub[k] !== undefined) masked[k] = pub[k];
+  for (const k of ['orderEdits', 'ads', 'productAds', 'productAdsPage']) if (pub[k] !== undefined) masked[k] = pub[k];
+  if (crmPipe) masked.crmPipe = crmPipe;
+  if (crmTargets) masked.crmTargets = crmTargets;
   const realOut = { ...base, orderEdits: real.orderEdits };
+  // ลูกค้าหลายเบอร์ (19 พ.ย. 69): รายการรวมเบอร์จากหลังบ้าน — คงไว้ทั้งสองส่วนพร้อมกันเสมอ (ไม่งั้นรอบนี้ลบทิ้งทุก 30 นาที)
+  if (real.customerLinks) { realOut.customerLinks = real.customerLinks; if (pub.customerLinks !== undefined) masked.customerLinks = pub.customerLinks; }
 
   if (args.has('--dry-run')) {
     await log('🧪 dry-run (ไม่บันทึก) — ' + summary);
@@ -209,14 +279,48 @@ async function sync(cfg, HV, pk, XLSX) {
   // 5. มีคนกดบันทึกจากหน้าเว็บระหว่างรอบ -> ข้าม (รอบหน้าค่อยทำใหม่บนข้อมูลล่าสุด)
   const now = (await api(cfg, '/snapshots', { token })).snapshots || [];
   if ((now.length ? now[0].id : null) !== latestId) { await log('↷ ข้ามรอบนี้ — มีการบันทึกจากหน้าเว็บระหว่างรอบ'); return 0; }
+  // (17 พ.ย. 69) แบบแบ่งก้อน — เครื่องที่เปิดแดชบอร์ดโหลดเฉพาะไฟล์ที่เปลี่ยน (ไฟล์ Pancake) ไม่ใช่ทั้งรอบ
+  //   ถอดกลับมาเทียบก่อนส่ง: ต้องได้ข้อมูลเท่าเดิมทุกตัวอักษร ไม่อย่างนั้นไม่บันทึก
+  const pubGz = await B.packPublic(masked, key), fullEnc = await B.encryptChunks(realOut, key, saved.salt, saved.iter);
+  const canon = (o) => { const r = { files: o.files }; for (const k of Object.keys(o)) if (k !== 'files') r[k] = o[k]; return JSON.stringify(r); };
+  if (canon(await B.gunzipJSON(pubGz)) !== canon(masked) || await B.decryptEnv(fullEnc, key) !== canon(realOut)) {
+    await log('⛔ ไม่บันทึก — ตรวจข้อมูลแบบแบ่งก้อนแล้วไม่ตรงกับต้นฉบับ'); return 5;
+  }
   const body = {
-    source: 'build', public_gz: await B.gzipB64(masked), full_enc: await B.encryptJSON(realOut, key, saved.salt, saved.iter),
+    source: 'build', public_gz: pubGz, full_enc: fullEnc,
     file_count: files.length, order_count: files.reduce((n, f) => n + ((f.leadsRows || []).length), 0),
     note: 'Pancake API อัตโนมัติ — ' + summary,
   };
   const res = await publishSnapshot(cfg, body, token);
+  await rememberPublished(RC, cfg.api, res.snapshot, body);
   await log(`✅ บันทึกรอบ ${res.snapshot.id} — ${summary}`);
+  startWarehouse(ROOT);          // never throws, never waits
   return 0;
+}
+
+async function crmPipeFile() {
+  try {
+    const f = path.join(V3, 'data', 'crm_pipe_snap.json');
+    if (!existsSync(f)) return null;
+    const d = JSON.parse(await readFile(f, 'utf8')), out = {};
+    for (const [m, v] of Object.entries(d || {})) {
+      if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(m) || !v || typeof v !== 'object') continue;
+      const r = {};
+      for (const k of ['appt', 'talk', 'noans', 'new', 'won', 'x_appt', 'x_talk', 'x_noans', 'x_new']) if (typeof v[k] === 'number' && v[k] >= 0 && v[k] < 1e10) r[k] = Math.round(v[k]);   // x_ = คาดว่าจะได้ (8 ธ.ค. 69)
+      if (Object.keys(r).length) out[m] = r;
+    }
+    return Object.keys(out).length ? out : null;
+  } catch { return null; }
+}
+
+async function crmTargetsFile() {
+  try {
+    const f = path.join(V3, 'data', 'crm_team_cfg.json');
+    if (!existsSync(f)) return null;
+    const d = JSON.parse(await readFile(f, 'utf8')) || {}, ok = (v) => typeof v === 'number' && v >= 0 && v < 1e10;
+    const r = { all: ok(d.tgtAll) ? d.tgtAll : 0, crm: ok(d.tgtCrm) ? d.tgtCrm : 0, pipe: ok(d.tgtPipe) ? d.tgtPipe : 0 };
+    return r.all || r.crm || r.pipe ? r : null;
+  } catch { return null; }
 }
 
 async function main() {
