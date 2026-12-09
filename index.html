@@ -667,6 +667,7 @@
       if(Array.isArray(pub.productAdsPage) && typeof prodAdsPageMerge === 'function') productAdsPageRecords = prodAdsPageMerge(productAdsPageRecords, pub.productAdsPage.filter(prodAdsPageValid));
       if(pub.crmPipe !== undefined && typeof y12Load === 'function') y12Load(pub.crmPipe);                       // 25 พ.ย. 69 pipeline ของ CRM
       if(pub.crmTargets !== undefined && typeof y12LoadTargets === 'function') y12LoadTargets(pub.crmTargets);   // 25 พ.ย. 69 เป้าทีมจาก CRM
+      if(pub.stock !== undefined && typeof stockLoad === 'function') stockLoad(pub.stock);   // 9 ธ.ค. 69 สมุดสต็อก
       V.snapshot = {id:j.id, created_at:j.created_at};
       closeGate();
       return true;
@@ -978,6 +979,7 @@
       if(typeof productAdsPageRecords !== 'undefined') masked.productAdsPage = productAdsPageRecords;
       if(typeof CRM_PIPE !== 'undefined' && CRM_PIPE) masked.crmPipe = CRM_PIPE;   // 25 พ.ย. 69 ยอดรวม pipeline ของ CRM
       if(typeof CRM_TGT !== 'undefined' && CRM_TGT) masked.crmTargets = CRM_TGT;   // 25 พ.ย. 69 เป้าทีมจาก CRM
+      if(typeof STOCK_LEDGER !== 'undefined' && STOCK_LEDGER) masked.stock = STOCK_LEDGER;   // 9 ธ.ค. 69 สมุดสต็อก
       const adsDays = new Set((masked.ads || []).map(r => r.date)).size;
       // แบบแบ่งก้อน (17 พ.ย. 69): เครื่องอื่นโหลดเฉพาะไฟล์ที่เปลี่ยน
       const body = {source:'dashboard', public_gz:await packPublic(masked, V.key), full_enc:await encryptChunks(real, V.key, env.salt, env.iter),
@@ -1047,6 +1049,7 @@
     if(Array.isArray(pub.productAdsPage) && typeof prodAdsPageMerge === 'function') productAdsPageRecords = prodAdsPageMerge(productAdsPageRecords, pub.productAdsPage.filter(prodAdsPageValid));   // 24 พ.ย. 69 แยกสินค้าของแต่ละเพจ
     if(pub.crmPipe !== undefined && typeof y12Load === 'function') y12Load(pub.crmPipe);                       // 25 พ.ย. 69 pipeline ของ CRM
     if(pub.crmTargets !== undefined && typeof y12LoadTargets === 'function') y12LoadTargets(pub.crmTargets);   // 25 พ.ย. 69 เป้าทีมจาก CRM
+    if(pub.stock !== undefined && typeof stockLoad === 'function') stockLoad(pub.stock);   // 9 ธ.ค. 69 สมุดสต็อก
     if(full){
       RETURN_REVIEW_DECISIONS = full.returnDecisions;
       RETURN_REVIEW_ADDITIONS = full.returnAdditions;
@@ -1243,6 +1246,19 @@
 .st-sub.st-good{ color:var(--good); font-weight:600; }
 .st-tick{ position:absolute; left:2px; right:2px; height:0; border-top:2px dashed var(--text-muted); pointer-events:none; z-index:1; opacity:.75; }
 .st-tick.st-hit{ border-top-color:var(--good); }
+.sk-wrap{ overflow-x:auto; }
+.sk-tbl{ width:100%; border-collapse:collapse; font-size:13px; }
+.sk-tbl th{ text-align:left; font-size:11.5px; color:var(--text-secondary); font-weight:600; padding:6px 8px; border-bottom:1px solid var(--border); white-space:nowrap; }
+.sk-tbl td{ padding:7px 8px; border-bottom:1px solid var(--border); vertical-align:top; }
+.sk-tbl .sk-num{ text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.sk-tbl .sk-left{ font-weight:700; font-size:14px; }
+.sk-tbl .sk-neg{ color:var(--bad, #c0392b); }
+.sk-name{ font-weight:600; }
+.sk-how{ font-size:11px; color:var(--text-muted); font-weight:400; margin-top:2px; }
+.sk-state{ white-space:nowrap; font-size:12.5px; }
+.sk-tag{ display:inline-block; padding:2px 8px; border-radius:99px; font-size:11.5px; font-weight:600; background:var(--border); color:var(--text-secondary); }
+.sk-tag.sk-bad{ background:rgba(192,57,43,.12); color:var(--bad, #c0392b); }
+.sk-tag.sk-low{ background:rgba(230,140,20,.15); color:#b86e00; }
 @media (max-width:760px){ .st-grid{ grid-template-columns:1fr; gap:10px; } }
   .kpi-hero{ background:var(--hero-bg); color:var(--hero-ink); border-radius:var(--radius-card); padding:22px 24px; display:flex; flex-direction:column; justify-content:space-between; min-height:150px; box-shadow:var(--shadow-hero); }
   .kpi-hero .lbl{ font-size:13px; color:var(--hero-sub); font-weight:600; }
@@ -3792,6 +3808,7 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
     <div class="premium-section-head"><span class="ps-num">01</span><div class="ps-copy"><div class="ps-title">Executive Overview</div><div class="ps-sub">ภาพรวมตัวเลขหลักของช่วงที่เลือก — กด KPI เพื่อเปลี่ยนกราฟหลัก</div></div></div>
     <div class="kpi-row" id="kpiRow"></div>
     <div id="salesTargetRow"></div>
+    <div id="stockRow"></div>
     <!-- KPI ลูกค้าเก่ากลับมาซื้อ — เปลี่ยนตาม Date Filter เดียวกับ KPI ด้านบน -->
     <div class="kpi-row" id="kpiRowReturn"></div>
     <div class="premium-section-head"><span class="ps-num">02</span><div class="ps-copy"><div class="ps-title">Main Analysis</div><div class="ps-sub">แนวโน้มหลักและ Product Mix ของช่วงเวลาที่กำลังดู</div></div></div>
@@ -6381,6 +6398,73 @@ function renderSalesTarget(){
     `</div></div>`;
 }
 /* SALES TARGET END */
+/* STOCK START */
+/* ==================== สต็อกสินค้า (เจ้าของ 9 ธ.ค. 69: "เพิ่มส่วนของสต็อก ขายไปกี่ชิ้น เหลือสต็อกเท่าไหร่" · "เก็บไว้ใน database ของเราเอง") ====================
+   สมุดสต็อกของเราเอง: ไฟล์ Excel (OneDrive) -> tools/pancake_sync.mjs -> pub.stock = {v, at, rows:[{d,p,t,q}]} · ไม่พึ่งสต็อกใน Pancake
+   คงเหลือ = ยอดนับล่าสุด (ณ สิ้นวัน) + ของเข้า/ปรับที่บันทึกหลังจากนั้น − ชิ้นที่ขายหลังวันนับ (ออเดอร์ตามวันที่สั่ง หักยกเลิกแล้ว ไม่ขึ้นกับตัวกรอง)
+   ติดลบ = ขายล่วงหน้า (พรีออเดอร์) รอของเข้า · เฉลี่ย/วัน = ชิ้นที่ขาย 28 วันล่าสุด ÷ 28 · เหลือขายได้ไม่ถึง 14 วัน = ใกล้หมด */
+let STOCK_LEDGER = null, STOCK_LINES = [];
+const STOCK_LOW_DAYS = 14;
+function stockLoad(x){ STOCK_LEDGER = x && Array.isArray(x.rows) ? x : null; }
+function stockAddDays(iso, n){ const t = new Date(iso + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
+function stockSummary(ledger, lines, today){
+  const rows = ((ledger && ledger.rows) || []).map((r, i) => Object.assign({}, r, { i }))
+    .filter(r => r && typeof r.d === 'string' && r.p && /^(count|in|adj)$/.test(r.t) && Number.isFinite(+r.q));
+  rows.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : a.i - b.i);
+  const d7 = stockAddDays(today, -6), d28 = stockAddDays(today, -27), mk = today.slice(0, 7);
+  const sold = {};
+  (lines || []).forEach(l => {
+    const p = l && l.__short, d = l && l.__date, q = +(l && l['Quantity']) || 0;
+    if(!p || typeof d !== 'string' || !(q > 0) || d > today) return;
+    (sold[p] || (sold[p] = [])).push([d, q]);
+  });
+  const names = [];
+  rows.forEach(r => { if(!names.includes(r.p)) names.push(r.p); });
+  Object.keys(sold).forEach(p => { if(!names.includes(p) && sold[p].some(x => x[0] >= d28)) names.push(p); });
+  return names.map(p => {
+    const s = sold[p] || [], sum = f => s.reduce((a, x) => a + (f(x[0]) ? x[1] : 0), 0);
+    const o = { p, s7: sum(d => d >= d7), mtd: sum(d => d.slice(0, 7) === mk), avg: sum(d => d >= d28) / 28 };
+    const mine = rows.filter(r => r.p === p);
+    let ci = -1; mine.forEach((r, k) => { if(r.t === 'count') ci = k; });
+    if(ci < 0){ o.status = 'nocount'; return o; }
+    const c = mine[ci];
+    o.countDate = c.d; o.count = +c.q;
+    o.ins = mine.slice(ci + 1).reduce((a, r) => a + (+r.q), 0);
+    o.sold = sum(d => d > c.d);
+    o.left = o.count + o.ins - o.sold;
+    o.days = o.left > 0 && o.avg > 0 ? o.left / o.avg : null;
+    o.status = o.left < 0 ? 'pre' : o.left === 0 ? 'out' : (o.days != null && o.days < STOCK_LOW_DAYS ? 'low' : 'ok');
+    return o;
+  });
+}
+function renderStock(){
+  const el = typeof document !== 'undefined' && document.getElementById('stockRow'); if(!el) return;
+  if(!STOCK_LEDGER){ el.innerHTML = ''; return; }
+  const list = stockSummary(STOCK_LEDGER, STOCK_LINES, stDateTH(new Date()));
+  if(!list.length){ el.innerHTML = ''; return; }
+  const N = v => Math.round(+v || 0).toLocaleString('th-TH');
+  const E = v => String(v).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  const D = iso => `${+iso.slice(8, 10)} ${ST_TH[+iso.slice(5, 7) - 1]}`;
+  const last = STOCK_LEDGER.at ? stDateTH(new Date(STOCK_LEDGER.at)) : '';
+  const state1 = o => o.status === 'pre' ? `<span class="sk-tag sk-bad">พรีออเดอร์ รอของเข้า ${N(-o.left)}</span>`
+    : o.status === 'out' ? '<span class="sk-tag sk-bad">หมด</span>'
+    : o.status === 'low' ? `<span class="sk-tag sk-low">ใกล้หมด · ~${Math.floor(o.days)} วัน</span>`
+    : o.status === 'nocount' ? '<span class="sk-tag">ยังไม่มียอดนับ</span>'
+    : o.days != null ? `~${N(o.days)} วัน` : '–';
+  const tr = o => {
+    const how = o.status === 'nocount' ? 'ยังไม่มีแถว "นับสต็อก" ในสมุดสต็อก'
+      : `นับ ${N(o.count)} เมื่อ ${D(o.countDate)}` + (o.ins ? ` ${o.ins > 0 ? '+' : '−'} ของเข้า/ปรับ ${N(Math.abs(o.ins))}` : '') + ` − ขายหลังวันนับ ${N(o.sold)}`;
+    return `<tr title="${E(how)}"><td class="sk-name">${E(o.p)}<div class="sk-how">${E(how)}</div></td>`
+      + `<td class="sk-num sk-left${o.left < 0 ? ' sk-neg' : ''}">${o.status === 'nocount' ? '–' : N(o.left)}</td>`
+      + `<td class="sk-num">${N(o.s7)}</td><td class="sk-num">${N(o.mtd)}</td><td class="sk-num">${(o.avg || 0).toLocaleString('th-TH', { maximumFractionDigits: 1 })}</td>`
+      + `<td class="sk-state">${state1(o)}</td></tr>`;
+  };
+  el.innerHTML = `<div class="st-card"><div class="st-head"><b>สต็อกสินค้า (ชิ้น)</b><span>จากสมุดสต็อกของเรา${last ? ' · แก้ล่าสุด ' + D(last) : ''} · ทั้งบริษัท ไม่ขึ้นกับตัวกรอง</span></div>`
+    + `<div class="sk-wrap"><table class="sk-tbl"><thead><tr><th>สินค้า</th><th class="sk-num">คงเหลือ</th><th class="sk-num">ขาย 7 วัน</th><th class="sk-num">เดือนนี้</th><th class="sk-num">เฉลี่ย/วัน</th><th>พอขายอีก</th></tr></thead>`
+    + `<tbody>${list.map(tr).join('')}</tbody></table></div>`
+    + `<div class="st-sub">คงเหลือ = ยอดนับล่าสุด + ของเข้า − ชิ้นที่ขายหลังวันนับ (ออเดอร์ตามวันที่สั่ง หักยกเลิกแล้ว) · เฉลี่ยจาก 28 วันล่าสุด</div></div>`;
+}
+/* STOCK END */
 
 function handleFiles(fileList){
   clearError();
@@ -10714,6 +10798,7 @@ function recomputeDataset(options = {}){
   // เก็บประวัติลูกค้าเต็มฐานไว้ก่อนกรองสินค้า เพื่อให้ Returning Customer ยังอิงประวัติการซื้อจริงทั้งหมด
   const identityHistoryLeads = validLeads.slice();
   const identityHistoryProducts = products.slice();
+  STOCK_LINES = identityHistoryProducts;   // สต็อก (9 ธ.ค. 69): ชิ้นที่ขายทั้งบริษัท หักยกเลิกแล้ว ก่อนกรองสินค้า/ทีม
 
   // Product Focus: กรองทั้ง Dashboard ให้เหลือเฉพาะออเดอร์ที่มีสินค้าที่เลือก
   // และเหลือ product lines ของสินค้านั้นเท่านั้น เพื่อให้ Product Mix อ่านตรงกับ Focus
@@ -11905,6 +11990,7 @@ function renderKPI(){
   `;
   premiumBindKpis();
   renderSalesTarget();
+  renderStock();
 }
 
 function renderTrend(){

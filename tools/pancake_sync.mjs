@@ -27,7 +27,8 @@ import vm from 'node:vm';
 import { cacheFile, getRound, rememberPublished } from './round_cache.mjs';
 import { loadConfig, pushPairs, readPairs } from './order_chats.mjs';
 import { pageStatFiles } from './pancake_pagestat.mjs';
-import { startWarehouse } from '../warehouse/hook.mjs';   // 3 Dec 2026 (owner OK): rebuild the warehouse in the background after a sync
+import { startWarehouse } from '../warehouse/hook.mjs';
+import { readStockLedger, sameStock } from './stock_ledger.mjs';   // 9 Dec 2026 (owner): stock ledger Excel -> pub.stock   // 3 Dec 2026 (owner OK): rebuild the warehouse in the background after a sync
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PAGE = path.join(ROOT, 'index.html');
@@ -223,7 +224,12 @@ async function sync(cfg, HV, pk, XLSX) {
   const crmPipe = (await crmPipeFile()) ?? (pub.crmPipe || null);
   const crmTargets = (await crmTargetsFile()) ?? (pub.crmTargets || null);   // เป้าทีมที่ตั้งใน CRM
   const pipeSame = JSON.stringify(crmPipe) === JSON.stringify(pub.crmPipe || null) && JSON.stringify(crmTargets) === JSON.stringify(pub.crmTargets || null);
-  if (prev && sig(prev) === sig(fresh) && statsSame && pipeSame) { await log(`— ไม่มีออเดอร์เปลี่ยน (รอบ ${full.id}) · ${fresh.leadsRows.length} ออเดอร์`); startWarehouse(ROOT); return 0; }   // CRM calls / follow-ups may still have changed; the build skips if nothing did
+  // สมุดสต็อก (9 ธ.ค. 69): ไฟล์ Excel ใน OneDrive — อ่านไม่ได้/ไม่มีไฟล์ = ใช้ของรอบก่อน · เปลี่ยนแค่เวลาบันทึกไฟล์ = ไม่นับ
+  const stockNew = await readStockLedger(XLSX, undefined, log);
+  const stockSame = !stockNew || sameStock(stockNew, pub.stock);
+  const stock = stockSame ? (pub.stock || null) : stockNew;
+  if (!stockSame) await log(`📦 สมุดสต็อกเปลี่ยน — ${stockNew.rows.length} แถว`);
+  if (prev && sig(prev) === sig(fresh) && statsSame && pipeSame && stockSame) { await log(`— ไม่มีออเดอร์เปลี่ยน (รอบ ${full.id}) · ${fresh.leadsRows.length} ออเดอร์`); startWarehouse(ROOT); return 0; }   // CRM calls / follow-ups may still have changed; the build skips if nothing did
   const files = (real.files || []).filter((f) => f.autoSync !== 'pancake-api' && f.autoSync !== 'pancake-pagestat').concat([fresh], statFiles);
 
   // 3. ตัวกัน: เทียบก่อน/หลัง
@@ -256,6 +262,7 @@ async function sync(cfg, HV, pk, XLSX) {
   for (const k of ['orderEdits', 'ads', 'productAds', 'productAdsPage']) if (pub[k] !== undefined) masked[k] = pub[k];
   if (crmPipe) masked.crmPipe = crmPipe;
   if (crmTargets) masked.crmTargets = crmTargets;
+  if (stock) masked.stock = stock;                // สมุดสต็อก (ไม่มีข้อมูลลูกค้า ไม่มีหมายเหตุ)
   const realOut = { ...base, orderEdits: real.orderEdits };
   // ลูกค้าหลายเบอร์ (19 พ.ย. 69): รายการรวมเบอร์จากหลังบ้าน — คงไว้ทั้งสองส่วนพร้อมกันเสมอ (ไม่งั้นรอบนี้ลบทิ้งทุก 30 นาที)
   if (real.customerLinks) { realOut.customerLinks = real.customerLinks; if (pub.customerLinks !== undefined) masked.customerLinks = pub.customerLinks; }
