@@ -1235,7 +1235,7 @@
 .st-card.st-mut{ font-size:12.5px; color:var(--text-muted); }
 .st-head{ display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; margin-bottom:10px; font-size:13.5px; }
 .st-head span{ font-size:11.5px; color:var(--text-muted); }
-.st-grid{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:16px; }
+.st-grid{ display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:16px; }
 .st-lbl{ font-size:12px; color:var(--text-secondary); font-weight:600; }
 .st-val{ font-size:20px; font-weight:700; margin:2px 0 6px; }
 .st-val small{ font-size:12.5px; font-weight:600; color:var(--text-muted); }
@@ -1246,6 +1246,22 @@
 .st-sub.st-good{ color:var(--good); font-weight:600; }
 .st-tick{ position:absolute; left:2px; right:2px; height:0; border-top:2px dashed var(--text-muted); pointer-events:none; z-index:1; opacity:.75; }
 .st-tick.st-hit{ border-top-color:var(--good); }
+.jump-bar{ display:flex; gap:8px; flex-wrap:wrap; margin:6px 0 4px; }
+.jump-bar button{ font:inherit; font-size:12.5px; font-weight:600; padding:6px 14px; border-radius:99px; border:1px solid var(--border); background:var(--surface-2); color:var(--text-secondary); cursor:pointer; }
+.jump-bar button:hover{ color:var(--text-primary); border-color:var(--text-muted); }
+.premium-section-head{ scroll-margin-top:72px; }
+.ov-pair{ display:flex; gap:16px; flex-wrap:wrap; align-items:stretch; margin-bottom:16px; }
+.ov-pair > div{ flex:1 1 440px; min-width:0; }
+.ov-pair > div:empty{ display:none; }
+.ov-pair .st-card{ margin-bottom:0; height:100%; box-sizing:border-box; }
+.fold-card{ margin-bottom:14px; }
+.fold-card > summary.fold-sum{ list-style:none; cursor:pointer; display:flex; align-items:baseline; gap:10px; }
+.fold-card > summary.fold-sum::-webkit-details-marker{ display:none; }
+.fold-card > summary.fold-sum::before{ content:"▸"; color:var(--text-muted); font-size:12px; }
+.fold-card[open] > summary.fold-sum::before{ content:"▾"; }
+.fold-card[open] > summary.fold-sum{ margin-bottom:10px; }
+.fold-card > summary.fold-sum h3{ margin:0; }
+.fold-hint{ font-size:11.5px; color:var(--text-muted); font-weight:500; }
 .sk-wrap{ overflow-x:auto; }
 .sk-tbl{ width:100%; border-collapse:collapse; font-size:13px; }
 .sk-tbl th{ text-align:left; font-size:11.5px; color:var(--text-secondary); font-weight:600; padding:6px 8px; border-bottom:1px solid var(--border); white-space:nowrap; }
@@ -3805,22 +3821,27 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
     </div>
     <div class="product-focus-bar" id="productFocusBar" style="display:none;"></div>
 
-    <div class="premium-section-head"><span class="ps-num">01</span><div class="ps-copy"><div class="ps-title">Executive Overview</div><div class="ps-sub">ภาพรวมตัวเลขหลักของช่วงที่เลือก — กด KPI เพื่อเปลี่ยนกราฟหลัก</div></div></div>
+    <nav class="jump-bar" id="jumpBar" aria-label="ไปที่หมวด"><button type="button" data-jump="sec-overview">ภาพรวม</button><button type="button" data-jump="sec-sales">ยอดขาย &amp; สินค้า</button><button type="button" data-jump="sec-channel">ช่องทาง &amp; ทีม</button><button type="button" data-jump="sec-customer">ลูกค้า</button><button type="button" data-jump="sec-detail">รายละเอียด</button></nav>
+    <div class="team-bar" id="teamBar" style="margin:0 0 14px;"></div>
+    <div class="premium-section-head" id="sec-overview"><span class="ps-num">01</span><div class="ps-copy"><div class="ps-title">ภาพรวมวันนี้</div><div class="ps-sub">ตัวเลขหลักของช่วงที่เลือก — กด KPI เพื่อเปลี่ยนกราฟหลัก · เป้ายอดขาย · สต็อก</div></div></div>
     <div class="kpi-row" id="kpiRow"></div>
-    <div id="salesTargetRow"></div>
-    <div id="stockRow"></div>
+    <div class="ov-pair">
+      <div id="salesTargetRow"></div>
+      <div id="stockRow"></div>
+    </div>
     <!-- KPI ลูกค้าเก่ากลับมาซื้อ — เปลี่ยนตาม Date Filter เดียวกับ KPI ด้านบน -->
     <div class="kpi-row" id="kpiRowReturn"></div>
-    <div class="premium-section-head"><span class="ps-num">02</span><div class="ps-copy"><div class="ps-title">Main Analysis</div><div class="ps-sub">แนวโน้มหลักและ Product Mix ของช่วงเวลาที่กำลังดู</div></div></div>
+    <div class="premium-section-head" id="sec-sales"><span class="ps-num">02</span><div class="ps-copy"><div class="ps-title">ยอดขาย &amp; สินค้า</div><div class="ps-sub">แนวโน้มยอดขาย สินค้าและโปรที่ขายดี</div></div></div>
     <input type="file" id="cancelFileInput" accept=".xls,.xlsx" multiple="" style="display:none;">
 
-    <div class="grid2">
-      <div class="card">
+      <div class="card" style="margin-bottom:14px;">
         <div class="card-head">
           <div><h3>ยอดขายเทียบรายช่วง</h3><div class="card-sub" id="trendSub"></div></div>
         </div>
         <div class="trend-chart" id="trendChart"></div>
       </div>
+
+    <div class="grid2">
       <div class="card">
         <div class="card-head">
           <div><h3>สินค้าที่ขาย (แยกตามชนิด)</h3><div class="card-sub" id="productSub">จำนวนหน่วยที่จัดส่งในช่วงที่เลือก</div></div>
@@ -3832,11 +3853,6 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
         <div class="legend" id="productLegend"></div>
         <div id="productTableWrap" style="display:none; margin-top:12px;"></div>
       </div>
-    </div>
-
-    <div class="card" id="y12Card" style="display:none;"></div>
-
-    <div class="grid2">
       <div class="card">
         <div class="card-head">
           <div><h3>โปรโมชั่นขายดี</h3><div class="card-sub" id="promoSub">จัดอันดับตามยอดขาย</div></div>
@@ -3851,44 +3867,11 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
         <div id="promoChart"></div>
         <div id="promoTableWrap" style="display:none; margin-top:12px;"></div>
       </div>
-      <div class="card">
-        <div class="card-head">
-          <div><h3>ออเดอร์ล่าสุด</h3><div class="card-sub" id="orderSub">รายการในช่วงที่เลือก</div></div>
-        </div>
-        <div class="scroll-table">
-          <table class="order-table">
-            <thead><tr><th>เจ้าของออเดอร์</th><th>ลูกค้า</th><th>สินค้า</th><th style="text-align:right">มูลค่า</th></tr></thead>
-            <tbody id="orderBody"></tbody>
-          </table>
-        </div>
-      </div>
     </div>
 
-    <div class="card" style="margin-bottom:14px;">
-      <div class="card-head">
-        <div><h3>วิธีชำระเงิน (COD / โอน)</h3></div>
-        <button class="table-toggle" data-target="paymentTableWrap">ดูตาราง</button>
-      </div>
-      <div id="paymentChart"></div>
-      <div id="paymentTableWrap" style="display:none; margin-top:12px;"></div>
+    <div class="card" id="y12Card" style="display:none;"></div>
 
-      <div class="sub-head">
-        <div>
-          <h4>แยกตามสินค้า — สินค้าแต่ละชนิดขายแบบไหนมากกว่ากัน</h4>
-          <div class="card-sub" id="payProdSub"></div>
-        </div>
-        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-          <div class="seg" id="payProdMetricSeg" style="padding:2px;">
-            <button data-metric="units" class="active" style="padding:6px 11px; font-size:12px;">ชิ้น</button>
-            <button data-metric="sales" style="padding:6px 11px; font-size:12px;">ยอดขาย</button>
-          </div>
-          <button class="table-toggle" data-target="payProdTableWrap">ดูตาราง</button>
-        </div>
-      </div>
-      <div id="payProdChart"></div>
-      <div class="legend" id="payProdLegend"></div>
-      <div id="payProdTableWrap" style="display:none; margin-top:12px;"></div>
-    </div>
+    <div class="premium-section-head" id="sec-channel"><span class="ps-num">03</span><div class="ps-copy"><div class="ps-title">ช่องทาง &amp; ทีม</div><div class="ps-sub">ตัวชี้วัดแยกช่องทาง ค่าโฆษณา Conversion และรายคน</div></div></div>
 
     <div class="card" style="margin-bottom:14px;">
       <div class="card-head">
@@ -3915,36 +3898,7 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
       <div class="heat-scroll"><div id="repHeatmap"></div></div>
     </div>
 
-    <div class="card" style="margin-bottom:14px;">
-      <div class="card-head">
-        <div><h3>นับจำนวนเซ็ต (ตามมูลค่าออเดอร์)</h3><div class="card-sub" id="setSub">มูลค่าออเดอร์หลัง VAT — ราคาที่ตายตัวมักหมายถึงเซ็ตสินค้าหนึ่งแบบ</div></div>
-      </div>
-      <div style="display:flex; gap:10px; align-items:center; margin-bottom:12px; flex-wrap:wrap;">
-        <input type="number" id="setSearch" placeholder="พิมพ์มูลค่า เช่น 1290" style="flex:1; max-width:220px; padding:9px 12px; border:1px solid var(--border); border-radius:10px; font-size:13px; font-family:var(--font);">
-        <div id="setSearchResult" style="font-size:13px; font-weight:600;"></div>
-      </div>
-      <div id="setChart"></div>
-    </div>
-
-    <div class="premium-section-head"><span class="ps-num">03</span><div class="ps-copy"><div class="ps-title">Customer &amp; Product Intelligence</div><div class="ps-sub">พฤติกรรมลูกค้า การซื้อซ้ำ และมูลค่าที่สร้างให้แบรนด์</div></div></div>
-    <div class="card" style="margin-bottom:14px;" id="topSpenderCard">
-      <div class="card-head">
-        <div><h3>Top Spender รายเดือนและทั้งช่วงเวลา</h3>
-        <div class="card-sub">จัดอันดับลูกค้าที่ยอดซื้อสะสมสูงสุดในแต่ละเดือน (ใช้ตัวกรองทีม/ผู้ดูแลด้านบนด้วย) — ตัดรายที่ไม่มีเบอร์โทรที่ใช้ได้ หรือข้อมูลถูกปิดบัง (ชื่อมี * เช่น ช******ม) ออกแล้ว</div></div>
-      </div>
-      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
-        <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-secondary);font-weight:600;">
-          เดือน:
-          <select id="tsMonthSelect" style="padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-primary);font-family:var(--font);font-size:12.5px;"></select>
-        </label>
-      </div>
-      <div id="tsSummary" style="font-size:13px; color:var(--text-secondary); margin-bottom:14px; line-height:1.9;"></div>
-      <div id="tsTop10Title" style="font-weight:700;font-size:13.5px;margin:0 0 10px;">Top 10 ของเดือนที่เลือก</div>
-      <div id="tsTop10Wrap" class="scroll-table" style="max-height:520px;margin-bottom:20px;"></div>
-      <div style="font-weight:700;font-size:13.5px;margin:0 0 10px;">แชมป์ทั้งช่วงเวลา (All-time)</div>
-      <div id="tsChampWrap" class="scroll-table" style="max-height:520px;"></div>
-    </div>
-
+    <div class="premium-section-head" id="sec-customer"><span class="ps-num">04</span><div class="ps-copy"><div class="ps-title">ลูกค้า</div><div class="ps-sub">ลูกค้าเก่ากลับมาซื้อ และลูกค้าที่ซื้อสูงสุด</div></div></div>
     <!-- ==================== ลูกค้าเก่ากลับมาซื้อ ==================== -->
     <div class="card" style="margin-bottom:14px;" id="returnCard">
       <div class="card-head">
@@ -3979,13 +3933,79 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
       <div id="retValidation" style="font-size:12.5px;line-height:1.95;"></div>
     </div>
 
-    <div class="team-bar" id="teamBar" style="margin:0 0 14px;"></div>
+    <div class="card" style="margin-bottom:14px;" id="topSpenderCard">
+      <div class="card-head">
+        <div><h3>Top Spender รายเดือนและทั้งช่วงเวลา</h3>
+        <div class="card-sub">จัดอันดับลูกค้าที่ยอดซื้อสะสมสูงสุดในแต่ละเดือน (ใช้ตัวกรองทีม/ผู้ดูแลด้านบนด้วย) — ตัดรายที่ไม่มีเบอร์โทรที่ใช้ได้ หรือข้อมูลถูกปิดบัง (ชื่อมี * เช่น ช******ม) ออกแล้ว</div></div>
+      </div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
+        <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-secondary);font-weight:600;">
+          เดือน:
+          <select id="tsMonthSelect" style="padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-primary);font-family:var(--font);font-size:12.5px;"></select>
+        </label>
+      </div>
+      <div id="tsSummary" style="font-size:13px; color:var(--text-secondary); margin-bottom:14px; line-height:1.9;"></div>
+      <div id="tsTop10Title" style="font-weight:700;font-size:13.5px;margin:0 0 10px;">Top 10 ของเดือนที่เลือก</div>
+      <div id="tsTop10Wrap" class="scroll-table" style="max-height:520px;margin-bottom:20px;"></div>
+      <div style="font-weight:700;font-size:13.5px;margin:0 0 10px;">แชมป์ทั้งช่วงเวลา (All-time)</div>
+      <div id="tsChampWrap" class="scroll-table" style="max-height:520px;"></div>
+    </div>
 
+    <div class="premium-section-head" id="sec-detail"><span class="ps-num">05</span><div class="ps-copy"><div class="ps-title">รายละเอียด</div><div class="ps-sub">พับไว้ — กดหัวข้อเพื่อเปิด (จำไว้ในเครื่องนี้)</div></div></div>
+      <details class="card fold-card" data-fold="orders">
+        <summary class="fold-sum"><h3>ออเดอร์ล่าสุด</h3><span class="fold-hint">กดเพื่อเปิด / ปิด</span></summary>
+        <div class="card-head">
+          <div><div class="card-sub" id="orderSub">รายการในช่วงที่เลือก</div></div>
+        </div>
+        <div class="scroll-table">
+          <table class="order-table">
+            <thead><tr><th>เจ้าของออเดอร์</th><th>ลูกค้า</th><th>สินค้า</th><th style="text-align:right">มูลค่า</th></tr></thead>
+            <tbody id="orderBody"></tbody>
+          </table>
+        </div>
+      </details>
+
+    <details class="card fold-card" data-fold="payment">
+      <summary class="fold-sum"><h3>วิธีชำระเงิน (COD / โอน)</h3><span class="fold-hint">กดเพื่อเปิด / ปิด</span></summary>
+      <div class="card-head">
+        <div></div>
+        <button class="table-toggle" data-target="paymentTableWrap">ดูตาราง</button>
+      </div>
+      <div id="paymentChart"></div>
+      <div id="paymentTableWrap" style="display:none; margin-top:12px;"></div>
+
+      <div class="sub-head">
+        <div>
+          <h4>แยกตามสินค้า — สินค้าแต่ละชนิดขายแบบไหนมากกว่ากัน</h4>
+          <div class="card-sub" id="payProdSub"></div>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <div class="seg" id="payProdMetricSeg" style="padding:2px;">
+            <button data-metric="units" class="active" style="padding:6px 11px; font-size:12px;">ชิ้น</button>
+            <button data-metric="sales" style="padding:6px 11px; font-size:12px;">ยอดขาย</button>
+          </div>
+          <button class="table-toggle" data-target="payProdTableWrap">ดูตาราง</button>
+        </div>
+      </div>
+      <div id="payProdChart"></div>
+      <div class="legend" id="payProdLegend"></div>
+      <div id="payProdTableWrap" style="display:none; margin-top:12px;"></div>
+    </details>
+
+    <details class="card fold-card" data-fold="sets">
+      <summary class="fold-sum"><h3>นับจำนวนเซ็ต (ตามมูลค่าออเดอร์)</h3><span class="fold-hint">กดเพื่อเปิด / ปิด</span></summary>
+      <div class="card-head">
+        <div><div class="card-sub" id="setSub">มูลค่าออเดอร์หลัง VAT — ราคาที่ตายตัวมักหมายถึงเซ็ตสินค้าหนึ่งแบบ</div></div>
+      </div>
+      <div style="display:flex; gap:10px; align-items:center; margin-bottom:12px; flex-wrap:wrap;">
+        <input type="number" id="setSearch" placeholder="พิมพ์มูลค่า เช่น 1290" style="flex:1; max-width:220px; padding:9px 12px; border:1px solid var(--border); border-radius:10px; font-size:13px; font-family:var(--font);">
+        <div id="setSearchResult" style="font-size:13px; font-weight:600;"></div>
+      </div>
+      <div id="setChart"></div>
+    </details>
+
+    <!-- ยกเลิก / Export POS: ย้ายไปแผง "หลังบ้าน" ตอนโหลดหน้า (ตามเดิม) -->
     <div class="card" style="margin-bottom:14px; display:none;" id="cancelCard"></div>
-
-    
-
-    <div class="premium-section-head"><span class="ps-num">04</span><div class="ps-copy"><div class="ps-title">Detailed Data &amp; Export</div><div class="ps-sub">เจาะรายละเอียดและส่งข้อมูลต่อเพื่อใช้งานในระบบอื่น</div></div></div>
     <div class="card" style="margin-bottom:14px;" id="posCard">
       <div class="card-head">
         <div><h3>Export รายการขาย (POS Transaction)</h3><div class="card-sub">ไฟล์ POS แสดงบิลที่นับยอด และแยกบิลยกเลิกในชีตออเดอร์ยกเลิกพร้อมเหตุผล — รวมทุกทีมในช่วงที่เลือก</div></div>
@@ -3993,6 +4013,19 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
       <div id="posSummary" style="font-size:13px; color:var(--text-secondary); margin-bottom:14px; line-height:1.9;"></div>
       <button class="btn primary" id="btnExportPos">ดาวน์โหลด Excel (POS Transaction)</button>
     </div>
+    <script>
+    /* จัดหน้า (เจ้าของ 9 ธ.ค. 69): แถบลัดไปแต่ละหมวด + จำว่าการ์ดที่พับเปิดอยู่ไหม (ต่อเครื่อง) — แยกจากสคริปต์หลัก, ไม่ใช้ location.hash (ใช้สลับหน้า) */
+    (function(){
+      var bar = document.getElementById('jumpBar');
+      if(bar) bar.addEventListener('click', function(e){ var b = e.target.closest && e.target.closest('[data-jump]'); if(!b) return;
+        var t = document.getElementById(b.getAttribute('data-jump')); if(t) t.scrollIntoView({behavior:'smooth', block:'start'}); });
+      Array.prototype.forEach.call(document.querySelectorAll('details.fold-card[data-fold]'), function(d){
+        var k = 'hylme.fold.' + d.getAttribute('data-fold');
+        try { if(localStorage.getItem(k) === '1') d.open = true; } catch(e){}
+        d.addEventListener('toggle', function(){ try { localStorage.setItem(k, d.open ? '1' : '0'); } catch(e){} });
+      });
+    })();
+    </script>
 
     
 
