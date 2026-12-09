@@ -6367,6 +6367,8 @@ loadTargets();
    วันนี้ = วันที่เวลาไทย · เดือนนี้นับวันตามปฏิทิน (วันที่ไม่มียอดก็นับเป้า) · โชว์เฉพาะตอนไม่ได้กรองทีม/คน/ช่องทาง */
 const ST_TH = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 function salesDayTarget(){ const v = +((typeof TARGETS !== 'undefined' && TARGETS) ? TARGETS.dailySales : 0); return v > 0 ? v : 0; }
+// ทีม 'all' = ไม่ได้กรอง (ค่าเริ่มต้นของ state.team) — 9 ธ.ค. 69 แก้: เดิมเช็กแค่ state.team เลยขึ้น "ล้างตัวกรอง" ตลอด
+function stFiltered(){ return typeof state !== 'undefined' && !!((state.team && state.team !== 'all') || state.person || state.channel); }
 function stDateTH(now){ return new Date((now || new Date()).getTime() + 7 * 3600e3).toISOString().slice(0, 10); }
 function stDaysInMonth(mk){ return new Date(Date.UTC(+mk.slice(0, 4), +mk.slice(5, 7), 0)).getUTCDate(); }
 function salesTargetSummary(days, now, tgt){
@@ -6383,7 +6385,7 @@ function renderSalesTarget(){
   const tgt = salesDayTarget();
   if(!tgt || typeof DATA === 'undefined' || !DATA || !DATA.days){ el.innerHTML = ''; return; }
   const B = v => '฿' + Math.round(+v || 0).toLocaleString('th-TH');
-  if(state.team || state.person || state.channel){
+  if(stFiltered()){
     el.innerHTML = `<div class="st-card st-mut">เป้ายอดขายวันละ ${B(tgt)} เป็นเป้าทั้งบริษัท — ล้างตัวกรองทีม / คน / ช่องทาง เพื่อดูเทียบเป้า</div>`; return; }
   const s = salesTargetSummary(DATA.days, new Date(), tgt), d = s.today;
   const bar = p => `<div class="st-bar"><i style="width:${Math.min(100, p * 100).toFixed(1)}%"${p >= 1 ? ' class="st-ok"' : ''}></i></div>`;
@@ -12021,7 +12023,7 @@ function renderTrend(){
   }
   const list = periodList(); const idx = periodIndex();
   /* เป้ายอดขาย (9 ธ.ค. 69): ขีดเป้าบนแต่ละแท่ง — วัน = เป้าวัน · สัปดาห์ = x7 · เดือน = x จำนวนวันในเดือน (เฉพาะยอดขาย ไม่กรองทีม/คน/ช่องทาง) */
-  const stT = premiumTrendMetric === 'sales' && !state.team && !state.person && !state.channel ? salesDayTarget() : 0;
+  const stT = premiumTrendMetric === 'sales' && !stFiltered() ? salesDayTarget() : 0;
   const stOf = p => !stT ? 0 : state.mode === 'day' ? stT : state.mode === 'week' ? stT * 7 : (p && /^\d{4}-\d{2}$/.test(p.key) ? stT * stDaysInMonth(p.key) : 0);
   let max = Math.max(...list.map(p => premiumMetricValue(p,premiumTrendMetric)), 1);
   if(stT) max = Math.max(max, ...list.map(p => stOf(p) * 1.05));

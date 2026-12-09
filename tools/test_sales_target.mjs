@@ -13,7 +13,7 @@ ok(html.includes('st-tick'), 'trend chart draws the target tick');
 ok(html.includes("typeof salesDayTarget === 'function' ? salesDayTarget() * 30"), '12-month card falls back to the daily target x 30');
 const ctx = { TARGETS: { dailySales: 100000 } };
 vm.createContext(ctx);
-vm.runInContext(html.slice(i0, i1) + '\nthis.S=salesTargetSummary;this.T=salesDayTarget;this.D=stDaysInMonth;this.H=stDateTH;', ctx);
+vm.runInContext(html.slice(i0, i1) + '\nthis.S=salesTargetSummary;this.T=salesDayTarget;this.stFiltered=stFiltered;this.D=stDaysInMonth;this.H=stDateTH;', ctx);
 ok(ctx.T() === 100000, 'target read from TARGETS');
 ok(ctx.D('2026-12') === 31 && ctx.D('2026-02') === 28 && ctx.D('2028-02') === 29, 'days in month');
 ok(ctx.H(new Date('2026-12-09T18:30:00Z')) === '2026-12-10', 'today is the Thai date (UTC+7)');
@@ -31,6 +31,14 @@ ok(Math.round(s.need) === Math.round((3100000 - 192400) / 22), 'needed per day f
 const e = ctx.S([], new Date('2026-12-31T05:00:00Z'), 100000);
 ok(e.todaySales === 0 && e.left === 0 && e.need === 0, 'no sales yet / last day of month: no divide by zero');
 ok(ctx.S([{ date: '2026-12-09', sales: 150000 }], new Date('2026-12-09T05:00:00Z'), 100000).hit === true, 'hit when today reaches the target');
+// 9 Dec 2026 bug: state.team defaults to 'all' and was read as a filter, so the card always said "clear the filters"
+ctx.state = { team: 'all', person: '', channel: '' };
+ok(ctx.stFiltered() === false, "team 'all' (the default) is not a filter");
+ctx.state = { team: 'tele', person: '', channel: '' };
+ok(ctx.stFiltered() === true, 'a chosen team is a filter');
+ctx.state = { team: 'all', person: '', channel: 'LINE' };
+ok(ctx.stFiltered() === true, 'a channel is a filter');
+ok(!/if\(state\.team \|\| state\.person/.test(html) && !/!state\.team && !state\.person/.test(html), 'card and trend tick both use stFiltered()');
 ctx.TARGETS.dailySales = 0;
 ok(ctx.T() === 0, 'target 0 = switched off');
 console.log(bad ? `${bad} FAILED` : 'all passed');
