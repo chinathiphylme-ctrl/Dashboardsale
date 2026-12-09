@@ -1250,10 +1250,10 @@
 .jump-bar button{ font:inherit; font-size:12.5px; font-weight:600; padding:6px 14px; border-radius:99px; border:1px solid var(--border); background:var(--surface-2); color:var(--text-secondary); cursor:pointer; }
 .jump-bar button:hover{ color:var(--text-primary); border-color:var(--text-muted); }
 .premium-section-head{ scroll-margin-top:72px; }
-.ov-pair{ display:flex; gap:16px; flex-wrap:wrap; align-items:stretch; margin-bottom:16px; }
+.ov-pair{ display:flex; gap:16px; flex-wrap:wrap; align-items:flex-start; margin-bottom:16px; }
 .ov-pair > div{ flex:1 1 440px; min-width:0; }
 .ov-pair > div:empty{ display:none; }
-.ov-pair .st-card{ margin-bottom:0; height:100%; box-sizing:border-box; }
+.ov-pair .st-card{ margin-bottom:0; }
 .fold-card{ margin-bottom:14px; }
 .fold-card > summary.fold-sum{ list-style:none; cursor:pointer; display:flex; align-items:baseline; gap:10px; }
 .fold-card > summary.fold-sum::-webkit-details-marker{ display:none; }
@@ -1265,12 +1265,11 @@
 .sk-wrap{ overflow-x:auto; }
 .sk-tbl{ width:100%; border-collapse:collapse; font-size:13px; }
 .sk-tbl th{ text-align:left; font-size:11.5px; color:var(--text-secondary); font-weight:600; padding:6px 8px; border-bottom:1px solid var(--border); white-space:nowrap; }
-.sk-tbl td{ padding:7px 8px; border-bottom:1px solid var(--border); vertical-align:top; }
+.sk-tbl td{ padding:5px 8px; border-bottom:1px solid var(--border); vertical-align:top; }
 .sk-tbl .sk-num{ text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .sk-tbl .sk-left{ font-weight:700; font-size:14px; }
 .sk-tbl .sk-neg{ color:var(--bad, #c0392b); }
 .sk-name{ font-weight:600; }
-.sk-how{ font-size:11px; color:var(--text-muted); font-weight:400; margin-top:2px; }
 .sk-state{ white-space:nowrap; font-size:12.5px; }
 .sk-tag{ display:inline-block; padding:2px 8px; border-radius:99px; font-size:11.5px; font-weight:600; background:var(--border); color:var(--text-secondary); }
 .sk-tag.sk-bad{ background:rgba(192,57,43,.12); color:var(--bad, #c0392b); }
@@ -6455,7 +6454,7 @@ function stockSummary(ledger, lines, today){
   });
   const names = [];
   rows.forEach(r => { if(!names.includes(r.p)) names.push(r.p); });
-  Object.keys(sold).forEach(p => { if(!names.includes(p) && sold[p].some(x => x[0] >= d28)) names.push(p); });
+  Object.keys(sold).forEach(p => { if(!names.includes(p) && sold[p].some(x => x[0] >= d7 || x[0].slice(0, 7) === mk)) names.push(p); });
   return names.map(p => {
     const s = sold[p] || [], sum = f => s.reduce((a, x) => a + (f(x[0]) ? x[1] : 0), 0);
     const o = { p, s7: sum(d => d >= d7), mtd: sum(d => d.slice(0, 7) === mk), avg: sum(d => d >= d28) / 28 };
@@ -6481,7 +6480,7 @@ function renderStock(){
   const E = v => String(v).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const D = iso => `${+iso.slice(8, 10)} ${ST_TH[+iso.slice(5, 7) - 1]}`;
   const last = STOCK_LEDGER.at ? stDateTH(new Date(STOCK_LEDGER.at)) : '';
-  const state1 = o => o.status === 'pre' ? `<span class="sk-tag sk-bad">พรีออเดอร์ รอของเข้า ${N(-o.left)}</span>`
+  const state1 = o => o.status === 'pre' ? '<span class="sk-tag sk-bad">พรีออเดอร์ รอของเข้า</span>'
     : o.status === 'out' ? '<span class="sk-tag sk-bad">หมด</span>'
     : o.status === 'low' ? `<span class="sk-tag sk-low">ใกล้หมด · ~${Math.floor(o.days)} วัน</span>`
     : o.status === 'nocount' ? '<span class="sk-tag">ยังไม่มียอดนับ</span>'
@@ -6489,15 +6488,15 @@ function renderStock(){
   const tr = o => {
     const how = o.status === 'nocount' ? 'ยังไม่มีแถว "นับสต็อก" ในสมุดสต็อก'
       : `นับ ${N(o.count)} เมื่อ ${D(o.countDate)}` + (o.ins ? ` ${o.ins > 0 ? '+' : '−'} ของเข้า/ปรับ ${N(Math.abs(o.ins))}` : '') + ` − ขายหลังวันนับ ${N(o.sold)}`;
-    return `<tr title="${E(how)}"><td class="sk-name">${E(o.p)}<div class="sk-how">${E(how)}</div></td>`
+    return `<tr title="${E(how)}"><td class="sk-name">${E(o.p)}</td>`
       + `<td class="sk-num sk-left${o.left < 0 ? ' sk-neg' : ''}">${o.status === 'nocount' ? '–' : N(o.left)}</td>`
       + `<td class="sk-num">${N(o.s7)}</td><td class="sk-num">${N(o.mtd)}</td><td class="sk-num">${(o.avg || 0).toLocaleString('th-TH', { maximumFractionDigits: 1 })}</td>`
       + `<td class="sk-state">${state1(o)}</td></tr>`;
   };
-  el.innerHTML = `<div class="st-card"><div class="st-head"><b>สต็อกสินค้า (ชิ้น)</b><span>จากสมุดสต็อกของเรา${last ? ' · แก้ล่าสุด ' + D(last) : ''} · ทั้งบริษัท ไม่ขึ้นกับตัวกรอง</span></div>`
+  el.innerHTML = `<div class="st-card"><div class="st-head"><b>สต็อกสินค้า (ชิ้น)</b><span>สมุดสต็อก${last ? ' · แก้ล่าสุด ' + D(last) : ''} · ทั้งบริษัท</span></div>`
     + `<div class="sk-wrap"><table class="sk-tbl"><thead><tr><th>สินค้า</th><th class="sk-num">คงเหลือ</th><th class="sk-num">ขาย 7 วัน</th><th class="sk-num">เดือนนี้</th><th class="sk-num">เฉลี่ย/วัน</th><th>พอขายอีก</th></tr></thead>`
     + `<tbody>${list.map(tr).join('')}</tbody></table></div>`
-    + `<div class="st-sub">คงเหลือ = ยอดนับล่าสุด + ของเข้า − ชิ้นที่ขายหลังวันนับ (ออเดอร์ตามวันที่สั่ง หักยกเลิกแล้ว) · เฉลี่ยจาก 28 วันล่าสุด</div></div>`;
+    + `<div class="st-sub">คงเหลือ = นับล่าสุด + ของเข้า − ขายหลังวันนับ · เฉลี่ยจาก 28 วัน · ชี้ที่ชื่อสินค้าเพื่อดูวิธีคิด</div></div>`;
 }
 /* STOCK END */
 
