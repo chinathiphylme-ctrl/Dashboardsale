@@ -34,7 +34,7 @@ const ctx = {
 vm.createContext(ctx);
 try {
   vm.runInContext((html.slice(d0, d1) + html.slice(i0, i1)).replace(/^const /gm, 'var ')
-    + '\nthis.B = buildGoSellRows; this.A = gosellAddrParts; this.S = gosellSource; this.X = gosellAoa; this.F = gosellFileRows; this.T = gosellOpsText; this.D = gosellNoteShipDate;', ctx);
+    + '\nthis.B = buildGoSellRows; this.A = gosellAddrParts; this.S = gosellSource; this.X = gosellAoa; this.F = gosellFileRows; this.T = gosellOpsText; this.D = gosellNoteShipDate; this.ST = gosellStats;', ctx);
 } catch (e) { bad++; console.log('FAIL block does not run:', e.message); }
 if (typeof ctx.B !== 'function') { console.log(`${bad} FAILED`); process.exit(1); }
 
@@ -77,6 +77,9 @@ const leads = [
   lead('PK-109', 'Facebook, COD', { __cod: 500, __disc: 0, __date: '2026-12-01', 'Internal Notes': 'จัดส่ง 10 ธ.ค.' }),   // ordered 1 Dec, due today
   lead('PK-110', 'Facebook, COD', { __cod: 500, __disc: 0, __date: '2026-12-09' }),                                       // yesterday, no date -> not today
   lead('PK-111', 'Facebook, COD', { __cod: 500, __disc: 0, 'Internal Notes': 'รอคอนเฟิร์มวันจัดส่งอีกที', 'Current User Name': 'ทีมโทร บี' }),  // today, no date yet
+  lead('PK-112', 'Facebook, COD', { __cod: 500, __disc: 0, __date: '2026-11-20', 'Internal Notes': 'รอคอนเฟิร์มวันจัดส่งปลายเดือน' }),  // 20 days waiting for a date
+  lead('PK-113', 'Facebook, COD', { __cod: 500, __disc: 0, __date: '2026-10-20', 'Internal Notes': 'รอคอนเฟิร์มวันจัดส่ง' }),           // 51 days: dropped
+  lead('PK-114', 'Facebook, COD', { __cod: 500, __disc: 0, __date: '2026-12-02', 'Internal Notes': 'จัดส่ง 4 ม.ค.' }),                  // ordered before, ships later
 ];
 leads.forEach((l, i) => add(l['Lead ID'], 'บ้าน' + i));
 const products = [
@@ -86,12 +89,13 @@ const products = [
   item('PK-106', 'HM-OL-01', 1, 450), item('PK-107', 'HM-OL-01', 1, 450),
   item('PK-108', 'HM-OL-01', 2, undefined, { __grossIncl: 950 }),
   item('PK-109', 'HM-OL-01', 1, 450), item('PK-110', 'HM-OL-01', 1, 450), item('PK-111', 'HM-OL-01', 1, 450),
+  item('PK-112', 'HM-OL-01', 1, 450), item('PK-113', 'HM-OL-01', 1, 450), item('PK-114', 'HM-OL-01', 2, 450),
 ];
 delete products.find((p) => p['Lead ID'] === 'PK-108').__unitList;
 const b = ctx.B(leads, products, cab, null, P);
 const row = (id) => b.rows.find((r) => r.leadId === id);
 const ids = (rs) => [...new Set(rs.map((r) => r.leadId))].join();
-ok(ids(b.rows) === 'PK-101,PK-102,PK-103,PK-108,PK-109,PK-111', 'rows for 10 Dec: ' + ids(b.rows));
+ok(ids(b.rows) === 'PK-101,PK-102,PK-103,PK-108,PK-109,PK-111,PK-112', 'rows for 10 Dec: ' + ids(b.rows));
 let r = row('PK-101');
 ok(r.orderNo === 101 && r.confirmed && r.status === 'ยืนยันแล้ว' && r.unit === 450 && r.qty === 3 && r.disc === 135 && r.cod === 1315, 'COD order: Pancake price, discount and COD');
 ok(r.product === 'Hylme Organic Extra Virgin Olive Oil' && r.sku === 'HM-OL-01' && r.source === 'Facebook / Hylme (100379779472465)', 'product name / code / source');
@@ -105,13 +109,18 @@ ok(!row('PK-106') && b.skipped.some((s) => s.leadId === 'PK-106'), 'payment unkn
 r = row('PK-108');
 ok(r && r.unit === 475 && r.disc === 0 && r.cod === 950, 'old rows without Pancake fields: price from the order total, COD = order total');
 // ship day
-ok(!row('PK-105') && b.later.length === 1 && b.later[0].leadId === 'PK-105' && b.later[0].shipDate === '2026-12-25', 'ordered today for 25 Dec -> On hold list, not a row');
+ok(!row('PK-105') && b.later.map((x) => x.leadId).join() === 'PK-105,PK-114' && b.later[0].shipDate === '2026-12-25', 'scheduled after today -> นัดส่งตามวัน (also ones ordered before today), sorted by ship date');
+ok(b.later[0].fromPeriod && !b.later[1].fromPeriod && b.later[1].units === 2 && b.later[1].cod === 500, 'later list keeps order day / units / COD');
 r = row('PK-109');
 ok(r && r.confirmed && r.scheduled && r.shipNote === 'จัดส่งวันที่ 10/12/2569' && /นัดส่ง 10 ธ\.ค\. \(สั่ง 1 ธ\.ค\.\)/.test(r.notes), 'ordered 1 Dec for today -> today, ticked, ship note: ' + (r && r.notes));
 ok(!row('PK-110'), "yesterday's order without a date is yesterday's work");
 r = row('PK-111');
-ok(r && !r.confirmed && /ไม่มีวันส่ง/.test(r.why) && r.notes.startsWith('⛔ ยังไม่ยืนยัน'), '"จัดส่ง" without a date -> unticked by default');
-ok(b.nHold === 1 && b.nCarried === 1, 'counts: 1 not confirmed, 1 carried in');
+ok(r && !r.confirmed && r.group === 'nodate' && r.noDate && !r.notes.includes('⛔'), '"จัดส่ง" without a date -> รอนัดวันส่ง, no ⛔ text in the notes');
+ok(row('PK-112') && row('PK-112').group === 'nodate' && !row('PK-112').fromPeriod, 'waiting for a date stays visible for 30 days after the order day');
+ok(!row('PK-113') && !b.later.some((x) => x.leadId === 'PK-113'), 'after 30 days it drops off');
+ok(['PK-101', 'PK-102', 'PK-103', 'PK-108', 'PK-109'].every((id) => row(id).group === 'ship'), 'ticked orders are in group ship');
+ok(b.nHold === 2 && b.nCarried === 1, 'counts: 2 not ticked, 1 carried in');
+ok(b.rows.every((x) => !/⛔/.test(x.notes)), 'no ⛔ label in any note (the file only has ticked orders)');
 
 // ---- the file: ticked orders only, numbered 1..N ----
 const file = ctx.F(b.rows);
@@ -119,21 +128,25 @@ ok(ids(file) === 'PK-101,PK-102,PK-103,PK-108,PK-109' && file.map((x) => x.seq).
 const ov = { 'PK-111': true, 'PK-101': false };
 const b3 = ctx.B(leads, products, cab, null, P, (id) => ov[id]);
 const r3 = (id) => b3.rows.find((x) => x.leadId === id);
-ok(r3('PK-111').confirmed && !r3('PK-111').notes.startsWith('⛔'), 'ticked -> confirmed');
-ok(!r3('PK-101').confirmed && r3('PK-101').notes.startsWith('⛔ ยังไม่ยืนยัน — ยังไม่ส่ง (เลือกเอง)'), 'unticked -> On hold "(เลือกเอง)"');
+ok(r3('PK-111').confirmed && r3('PK-111').group === 'ship', 'moved to ship -> confirmed');
+ok(!r3('PK-101').confirmed && r3('PK-101').group === 'review' && r3('PK-101').why === 'ติ๊กออกเอง', 'unticked -> ต้องตรวจ "ติ๊กออกเอง"');
 ok(ids(ctx.F(b3.rows)) === 'PK-102,PK-103,PK-108,PK-109,PK-111', 'file follows the ticks');
+const rv = ctx.B(leads, products, cab, null, P, () => undefined).rows;
+ok(rv.find((x) => x.leadId === 'PK-111').group === 'nodate', 'back to default -> รอนัดวันส่ง again');
 
 // ---- rep filter ----
 const b5 = ctx.B(leads, products, cab, null, P, null, (rep) => rep !== 'ทีมโทร บี');
 ok(!b5.rows.some((x) => x.leadId === 'PK-111') && b5.repCounts['ทีมโทร บี'] === 1 && b5.repCounts['แอดมิน เอ'] >= 6, 'rep filter drops the order, counts still list every rep');
 
 // ---- operations summary ----
-const txt = ctx.T(b, 'วันนี้');
-ok(/ออเดอร์เข้า 7 ออเดอร์/.test(txt), 'orders in: 7 placed today (101,102,103,105,106,108,111): ' + txt.split('\n')[1]);
-ok(/✅ ส่ง \(อยู่ในไฟล์\) 5 ออเดอร์ · 9 ชิ้น/.test(txt), 'ship line: ' + txt.split('\n')[2]);
-ok(/นัดส่งที่ถึงวัน 1 ออเดอร์/.test(txt), 'carried-in scheduled order mentioned');
-ok(/⛔ On hold 2 ออเดอร์/.test(txt) && /นัดส่งตามวัน 1 — 25 ธ\.ค\. 1/.test(txt) && /ยังไม่ยืนยัน 1 — หมายเหตุมีคำว่า "จัดส่ง" แต่ไม่มีวันส่ง 1/.test(txt), 'On hold split by scheduled / not confirmed');
+const st = ctx.ST(b);
+ok(st.inPeriod === 7 && st.ship === 5 && st.shipUnits === 9 && st.carried === 1, 'stats: in 7 (101,102,103,105,106,108,111), ship 5 / 9 units, 1 carried in: ' + JSON.stringify({ i: st.inPeriod, s: st.ship, u: st.shipUnits, c: st.carried }));
+ok(st.review.length === 0 && st.nodate.length === 2 && st.later.length === 2, 'stats: review 0, waiting for date 2, scheduled 2');
+const txt = ctx.T(b, '10 ธ.ค.');
+ok(/ออเดอร์เข้า 7 ออเดอร์/.test(txt) && /✅ ส่ง \(อยู่ในไฟล์\) 5 ออเดอร์ · 9 ชิ้น/.test(txt) && /นัดส่งที่ถึงวัน 1 ออเดอร์/.test(txt), 'summary: in / ship / carried');
+ok(/⛔ On hold 4 ออเดอร์/.test(txt) && /รอนัดวันส่ง \(ยังไม่มีวันที่\) 2/.test(txt) && /นัดส่งตามวัน 2 — 25 ธ\.ค\. 1 · 4 ม\.ค\. 1/.test(txt) && !/ต้องตรวจ/.test(txt), 'summary: On hold split: ' + txt.split('\n').slice(4).join(' | '));
 ok(/ไม่ใส่ไฟล์ 1 ออเดอร์/.test(txt), 'skipped mentioned');
+ok(/ต้องตรวจ 1 — ติ๊กออกเอง 1/.test(ctx.T(b3, 'x')), 'unticked shows as ต้องตรวจ in the summary');
 
 // ---- file layout ----
 const aoa = ctx.X(file);
@@ -162,17 +175,23 @@ const c2 = {}; vm.createContext(c2);
 vm.runInContext(pk.slice(pk.indexOf('function pkField('), pk.indexOf('function pkInternalNotes(')) + ';this.R = pkRawNum;', c2);
 ok(JSON.stringify(c2.R({ COD: 0 }, 'COD', '__cod')) === '{"__cod":0}' && JSON.stringify(c2.R({}, 'COD', '__cod')) === '{}', 'COD 0 kept, missing column left out');
 
-// ---- page wiring ----
-for (const id of ['gosellCard', 'gosellSummary', 'gosellRepFilter', 'btnExportGoSell', 'btnGoSellPreview', 'btnGoSellFlagged', 'gosellPreviewWrap', 'gosellFlaggedWrap'])
+// ---- page wiring: workspace in the Operation page (menu "returns") ----
+for (const id of ['gosellCard', 'gosellSub', 'gosellSummary', 'gosellRepFilter', 'gosellCal', 'gosellTabs', 'gosellPreviewWrap', 'gosellBarText', 'btnExportGoSell', 'gsDate', 'gsPrev', 'gsNext', 'gsToday', 'gsOpsCopy', 'opsSeg', 'opsShip'])
   ok(html.includes(`id="${id}"`), 'element #' + id);
-ok(!html.includes('btnExportGoSellWait'), 'no second "not yet" file any more');
-ok(html.indexOf('id="gosellCard"') > html.indexOf('id="mcCard"'), 'GoSell card sits right after the MC card');
+const rp = html.indexOf('<div id="returnsPage">'), bk = html.indexOf('<div id="backendBody"');
+ok(rp > 0 && html.indexOf('id="gosellCard"') > rp && html.indexOf('id="rtBody"') > html.indexOf('id="gosellCard"'), 'GoSell workspace sits in the Operation page, before the returns report');
+ok(!html.slice(bk, html.indexOf('<div id="backendSlot">')).includes('gosellCard'), 'no GoSell card left in the back office');
+ok(!html.includes('btnExportGoSellWait') && !html.includes('btnGoSellFlagged'), 'old buttons gone');
+ok(/data-page="returns"[^>]*>[\s\S]{0,600}?Operation\n\s*<\/button>/.test(html), 'menu item renamed to Operation');
+ok(/renderReturnsPage\(\)\{[\s\S]{0,200}renderGoSellCard\(\)/.test(html), 'opening the page renders the workspace');
+ok(/^gosellWire\(\);$/m.test(html), 'listeners wired once at load');
 const mcBody = html.slice(html.indexOf('function renderMcCard(){'), html.indexOf('/* GOSELL CARD START'));
-ok(/renderGoSellCard\(\);\s*\}\s*$/.test(mcBody), 'refreshes with the MC card');
-ok(/buildGoSellRows\(DATA\.historyLeads/.test(html), 'card reads all orders (scheduled ones from earlier days come back on their date)');
-ok(/data-gsok="\$\{r\.leadId\}"/.test(html) && /gosellConfirm\[cb\.dataset\.gsok\] = cb\.checked/.test(html), 'per-order confirm tick');
+ok(/renderGoSellCard\(\);\s*\}\s*$/.test(mcBody), 'refreshes with the MC card (data reload)');
+ok(/buildGoSellRows\(DATA\.historyLeads/.test(html), 'workspace reads all orders (scheduled ones come back on their date)');
+ok(/data-gsoff=/.test(html) && /data-gsmove=/.test(html) && /gosellSetConfirm\(/.test(html), 'untick / move-to-ship controls');
+ok(/localStorage\.setItem\(GOSELL_CONFIRM_KEY/.test(html), 'ticks remembered on this device');
+ok(/HylmeVault\.isLocked\(\)/.test(html.slice(html.indexOf('function exportGoSell(')).slice(0, 400)), 'staff login (masked data) cannot download the file');
 ok(/gosellExcludedReps\.has\(r\)/.test(html), 'own rep filter');
-ok(/id="gsOpsCopy"/.test(html) && /writeText\(GOSELL_OPS_TEXT\)/.test(html), 'copy button for the operations summary');
-ok(/getElementById\('btnExportGoSell'\)\.addEventListener\('click', exportGoSell\)/.test(html), 'download button wired');
+ok(/writeText\(GOSELL_OPS_TEXT\)/.test(html), 'copy button for the operations summary');
 console.log(bad ? `${bad} FAILED` : 'all passed');
 process.exit(bad ? 1 : 0);
