@@ -9261,6 +9261,11 @@ function buildGoSellRows(leads, products, contactAccountByLead, repeatCtx, perio
     const orderCod = !isCod ? 0 : (Number(lead.__cod) > 0 ? Number(lead.__cod) : orderGross(lead));
     const netAll = allList - orderDisc, netGo = goList - disc;
     const cod = !split ? orderCod : (netAll > 0 ? Math.round(orderCod * netGo / netAll) : orderCod);
+    // ค่าส่ง (10 ธ.ค. 69): ช่อง "ค่าขนส่งเก็บจากลูกค้า" ว่าง = GoSell ใส่ ฿50/ชิ้นเอง (2 ขวดขึ้น 1,000 แทน 990)
+    // จึงใส่ค่าส่งจริง = ยอดที่ลูกค้าจ่าย (COD หรือยอดรวมของบิลโอน ซึ่งรวมค่าส่งแล้ว) − ค่าสินค้าหลังส่วนลด · ส่งฟรี = 0 (ไม่เว้นว่าง)
+    const payAll = isCod ? orderCod : orderGross(lead);
+    const payGo = !split ? payAll : (isCod ? cod : (netAll > 0 ? Math.round(payAll * netGo / netAll) : payAll));
+    const ship = Math.max(0, gosellR2(payGo - netGo));
 
     // หมายเหตุในไฟล์ (คลังอ่าน) — ไฟล์มีแต่ออเดอร์ที่ติ๊กแล้ว จึงไม่ต้องมีป้าย "ยังไม่ยืนยัน"
     const notes = [], check = [];
@@ -9294,7 +9299,7 @@ function buildGoSellRows(leads, products, contactAccountByLead, repeatCtx, perio
         status: confirmed ? GOSELL_STATUS : GOSELL_HOLD_STATUS,
         name, phone, address, sub: ap ? ap.sub : '', dist: ap ? ap.dist : '', province,
         source: gosellSource(lead.__pkSrc), product: GOSELL_PRODUCTS[sku], sku, qty: qtyOf(p),
-        unit: unitOf(p), disc: i === 0 ? disc : 0, cod: i === 0 ? cod : 0,
+        unit: unitOf(p), disc: i === 0 ? disc : 0, cod: i === 0 ? cod : 0, ship: i === 0 ? ship : 0,
         notes: i === 0 ? notes.join('; ') : '',
       });
     });
@@ -9351,7 +9356,7 @@ function gosellOpsText(b, label){
 // แถวของไฟล์ (เรียงตาม GOSELL_HEADERS)
 function gosellAoa(rows){
   return rows.map(r => [r.seq, r.orderNo, '', r.status, r.name, r.phone, r.name, r.address, r.sub, r.dist, r.province,
-    r.source, r.product, r.sku, r.product, r.qty, '', r.unit, r.disc, r.shipNote, r.notes, '', '', '', '', '', '', '', '', '', '', r.cod, '']);
+    r.source, r.product, r.sku, r.product, r.qty, '', r.unit, r.disc, r.shipNote, r.notes, '', '', '', '', '', '', '', '', r.ship, '', r.cod, '']);
 }
 /* GOSELL END */
 

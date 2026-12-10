@@ -161,9 +161,25 @@ ok(r109[H.indexOf('บันทึกการจัดส่ง')] === 'จั�
 const b4 = ctx.B([lead('PK-301', 'Facebook, COD', { __cod: 2370, __disc: 400 })], [item('PK-301', 'HM-OL-01', 4, 450), item('PK-301', 'HM-PEVO-01', 2, 490)], new Map([['PK-301', cab.get('PK-101')]]), null, P);
 ok(b4.rows[0].disc === Math.round(400 * 1800 / 2780) && Number.isInteger(b4.rows[0].disc), 'split discount rounded to whole baht: ' + b4.rows[0].disc);
 
+// ---- shipping fee column (10 Dec: GoSell added its own ฿50 per bottle -> 2 bottles showed 1,000 instead of 990) ----
+const SHIP = H.findIndex((h) => h.startsWith('ค่าขนส่งเก็บจาก'));
+ok(SHIP === 29, 'shipping-fee column is column 30: ' + SHIP);
+const cabS = (ids) => new Map(ids.map((id) => [id, cab.get('PK-101')]));
+const bs = ctx.B([
+  lead('PK-401', 'Facebook, COD', { __cod: 990, __disc: 0 }),                       // 2 bottles 900 + shipping 90
+  lead('PK-402', 'Facebook, โอน', { __cod: 0, __disc: 0, __grossIncl: 500 }),        // transfer: 1 bottle 450 + shipping 50
+  lead('PK-403', 'Facebook, COD', { __cod: 2430, __disc: 270 }),                    // 6 bottles, free shipping
+], [item('PK-401', 'HM-OL-01', 2, 450), item('PK-402', 'HM-OL-01', 1, 450), item('PK-403', 'HM-OL-01', 6, 450)], cabS(['PK-401', 'PK-402', 'PK-403']), null, P);
+const rs = (id) => bs.rows.find((x) => x.leadId === id);
+ok(rs('PK-401').ship === 90 && rs('PK-402').ship === 50 && rs('PK-403').ship === 0, 'shipping = what the customer pays - items after discount: ' + ['PK-401', 'PK-402', 'PK-403'].map((id) => rs(id).ship).join());
+ok(bs.rows.every((x) => x.unit * x.qty - x.disc + x.ship === (x.cod || ({ 'PK-402': 500 })[x.leadId])), 'GoSell total (price x qty - discount + shipping) = the amount the customer pays');
+const aoaS = ctx.X(ctx.F(bs.rows));
+ok(aoaS.find((x) => x[1] === 401)[SHIP] === 90 && aoaS.find((x) => x[1] === 403)[SHIP] === 0, 'shipping lands in column 30, free shipping is written as 0 (not left blank)');
+ok(row('PK-101').ship === 100 && row('PK-103').ship === row('PK-103').cod - 900 && row('PK-108').ship === 0, 'existing orders: 1315-1215=100, split order share, old rows 0');
+
 // ---- multi-line: discount / COD only on the first line, one number ----
 const b2 = ctx.B([lead('PK-201', 'Facebook, COD', { __cod: 900, __disc: 0 })], [item('PK-201', 'HM-OL-01', 1, 450), item('PK-201', 'HM-OL-01', 1, 450)], new Map([['PK-201', cab.get('PK-101')]]), null, P);
-ok(b2.rows.length === 2 && b2.rows[0].cod === 900 && b2.rows[1].cod === 0 && b2.rows[1].disc === 0 && b2.rows[1].seq === 1, 'second line of an order: same number, COD/discount 0');
+ok(b2.rows.length === 2 && b2.rows[0].cod === 900 && b2.rows[1].cod === 0 && b2.rows[1].disc === 0 && b2.rows[1].ship === 0 && b2.rows[1].seq === 1, 'second line of an order: same number, COD/discount 0');
 ok(ctx.F(b2.rows).every((x) => x.seq === 1), 'multi-line order keeps one number in the file');
 
 // ---- converter keeps the raw Pancake values ----
