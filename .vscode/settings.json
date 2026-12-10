@@ -1,0 +1,6 @@
+{
+  // Python / Jupyter in VS Code use the warehouse venv (duckdb, pandas, matplotlib, ipykernel)
+  "python.defaultInterpreterPath": "${workspaceFolder}\\warehouse\\.venv\\Scripts\\python.exe",
+  "jupyter.notebookFileRoot": "${workspaceFolder}",
+  "files.exclude": { "**/__pycache__": true, "warehouse/.venv": true }
+}

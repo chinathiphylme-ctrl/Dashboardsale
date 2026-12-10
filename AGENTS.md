@@ -1,0 +1,39 @@
+# AGENTS.md — Hylme Dashboard + Data Warehouse (for any AI agent: Codex, Claude, …)
+
+Read this before doing anything here. **This repo is PUBLIC on GitHub** (`chinathiphylme-ctrl/Dashboardsale`, served by GitHub Pages).
+Internal notes that must not be public (open work items, team, pending decisions) are in **`private/AGENTS.private.md`** — read it too (it is git-ignored, local only).
+Sister system: the CRM server at `C:\Users\HP05\Downloads\HYLME_CRM_V3` (its own `AGENTS.md`).
+Owner talks Thai; reply in Thai, short and direct. Owner knows Python, wants working systems, not lessons.
+
+## Hard rules
+1. **No customer data leaves this machine and nothing with customer data is committed.** `private/` holds real data, keys and exports. Analysis notebooks in `analysis/` are committed **without outputs**; executed copies go to `private/analysis/`. Reports use aggregates only.
+2. **Pushing `main` deploys the live dashboard (~1 min).** Ask the owner before every push.
+3. **Production database / Edge Function changes need the owner's explicit OK.** Scripts that write to the live database: hand the owner a `.bat` to run instead of running it yourself.
+4. **Never run `node tools/build.mjs`** — its source `private/dashboard.html` is stale (Nov 2026) and would overwrite `index.html`, losing newer features. Edit `index.html` directly.
+5. Work read-only first, then propose. Don't re-propose things the owner already rejected (see private notes).
+6. Commit only when asked; never commit `private/`, `.env`, keys, `*.duckdb`, data exports.
+7. Tests, docs and examples use **made-up** names and phone numbers (e.g. `0811111111`), never real customers. Real data for presentations stays in `private/` and in reports the owner shares himself.
+
+## What lives where
+| Part | Where | Notes |
+|---|---|---|
+| Dashboard page | `index.html` (~1.6 MB, edited directly) | login lock: staff password = masked data, admin password = real data (decrypted in the browser) |
+| Data API | Supabase Edge Function `hylme-dash` — source `supabase/functions/hylme-dash/index.ts` | schema `hylme_dash` (RLS on, no policies). JSON params must be cast `::text::jsonb`. Rounds are stored as content-addressed chunks (`HYC1` format) to save egress |
+| Egress budget | Supabase Free = 5 GB/month shared with the admin app | the page caches the last round in IndexedDB and polls `/latest` every 3 min only while visible — keep it that way |
+| Pancake order sync | `tools/pancake_sync.mjs` every 30 min (task "Hylme Pancake Sync" → `tools/pancake_sync_hidden.vbs`) | log `private/pancake_sync.log`; guards abort on order drops / big past-day changes; `--dry-run --detail` previews. Manual: `SYNC_PANCAKE_NOW.bat` |
+| Round cache | `tools/round_cache.mjs` → `private/round_cache.json` | sync/import scripts reuse it so devices don't re-download |
+| Stock ledger | Excel `%USERPROFILE%\OneDrive\เอกสาร\สต็อก Hylme.xlsx` → `tools/stock_ledger.mjs` (read by `pancake_sync.mjs` every run) → round public part `stock` → card `stockRow` (`/* STOCK START */` in `index.html`) | our own stock, not Pancake's (owner may leave Pancake). left = latest count + goods in/adjust − units sold after the count day. Notes column is never published. Also shown in the Operation page tab สต็อก, which has the withdraw form (เบิก): rows in Supabase `hylme_dash.stock_moves` via `GET|POST /stock-moves` (staff + admin, delete = hide), subtracted after the count day, never orders. Not in the Excel ledger, warehouse or nightly backup-tables (that covers public/private only). Test `tools/test_stock.mjs` |
+| GoSell shipping export | Operation page (left menu, was "ตีคืน MC", `data-page="returns"`), tab 📦 ส่งของ GoSell — `/* GOSELL START */` + `/* GOSELL CARD START */` in `index.html` | own day picker; Pancake order-export layout (33 columns); only SKUs in `GOSELL_PRODUCTS` (now Olive Oil); mixed orders = GoSell lines only; orders appear on their real ship day (date in the internal note); tabs ส่ง / ต้องตรวจ / รอนัดวันส่ง (no date, kept 30 days) / นัดส่งตามวัน; file = ticked orders only (GoSell ignores status); ticks kept in localStorage 45 days; staff login (masked) cannot download. Needs `__cod/__disc/__pkSrc/__unitList` from the Pancake converter. Test `tools/test_gosell.mjs` |
+| Ads cost import | `tools/ads_import.mjs` (dry run / `--apply`), `IMPORT_MKT_COST.bat` | ads live in the round's public part |
+| Data warehouse | `warehouse/` (DuckDB + dbt) — see `warehouse/README.md`, `docs/data/architecture.md`, `docs/data/metrics.md`, `docs/data/sources.md` | runs after every sync via the hook in `pancake_sync.mjs`; DB at `private/warehouse/hylme.duckdb`; marts are phone-free except `customer_pii` |
+| Analysis | `analysis/<yyyy-mm-topic>/` notebooks (VS Code, interpreter `warehouse/.venv`) | `OPEN_JUPYTER.bat` must stay ASCII |
+
+## Run / test
+- Warehouse: `warehouse/.venv/Scripts/python warehouse/run.py [--force]` (~1–2 min; skips when nothing changed; log `private/warehouse/logs/run-YYYY-MM.log`, dbt detail `logs/dbt_last.txt`). Tests: `warehouse/.venv/Scripts/python warehouse/tests/test_run.py` and `test_publish.py` (no pytest).
+- Page logic tests: `node tools/test_<name>.mjs` (e.g. `test_customer_links`, `test_meta_ads`, `test_thai_zip`, `test_repeat_hold`).
+- The CRM server runs this page's calculator in a vm (`HYLME_CRM_V3/tools/dash_runtime.cjs`): if `index.html` starts using a new browser API at load time, that runtime needs a stub or the CRM silently stops updating.
+- Health check of the warehouse hook: count ok/skip/busy/fail in the run log, newest round, and look for new `❌` lines in `private/pancake_sync.log` (a `fetch failed` while the PC sleeps is network, not the hook). Rollback: `private/_backup_pancake_sync_20261203.mjs`.
+
+## Windows notes
+- Shell may be PowerShell 5.1 or Git Bash; Git Bash drops `TZ`, scripts set it themselves.
+- `.bat` files that cmd reads must be ASCII (Thai text breaks them).

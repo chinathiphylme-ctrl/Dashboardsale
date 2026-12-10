@@ -14,6 +14,7 @@ import { readFile, appendFile } from 'node:fs/promises';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { cacheFile, getRound, rememberPublished } from './round_cache.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PAGE = path.join(ROOT, 'index.html');
@@ -61,7 +62,7 @@ async function log(line) {
 }
 
 const PAGES = ['Hylme', 'ไขมัน', 'นอน', 'ผิว'];
-const PRODUCTS = ['Daily Oils', 'Mag 30', 'Gluta', 'EVOO(ข)', 'GABA', 'Mag 60', 'EVOO(ซ)', 'D3K2', 'Fiber'];
+const PRODUCTS = ['Daily Oils', 'Mag 30', 'Gluta', 'EVOO(ข)', 'GABA', 'Mag 60', 'EVOO(ซ)', 'D3K2', 'Fiber', 'การรับรู้', 'โปรคละ'];   // = PRODUCT_ADS_ITEMS ใน index.html (โปรคละ 3 ธ.ค. 69)
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const money = (v) => Math.round(v).toLocaleString('en-US');
 
@@ -73,11 +74,16 @@ async function main() {
   // ตรวจไฟล์ก่อน: ชื่อเพจ/สินค้า วันที่ ตัวเลข และยอดรวมสองแบบต้องเท่ากันทุกวัน
   for (const r of inp.ads) if (!PAGES.includes(r.page) || !DAY.test(r.date) || !(r.cost >= 0) || r.date > last || (r.inq != null && !(r.inq >= 0))) throw new Error('แถวรายเพจไม่ถูกต้อง: ' + JSON.stringify(r));
   for (const r of inp.productAds) if (!PRODUCTS.includes(r.product) || !DAY.test(r.date) || !(r.cost >= 0) || r.date > last) throw new Error('แถวแยกสินค้าไม่ถูกต้อง: ' + JSON.stringify(r));
-  const dayP = {}, dayQ = {};
+  const inPP = inp.productAdsPage || [];   // 3 ธ.ค. 69: แยกสินค้าของแต่ละเพจ (ไม่ใส่ = ไม่แตะ)
+  for (const r of inPP) if (!PAGES.includes(r.page) || !PRODUCTS.includes(r.product) || !DAY.test(r.date) || !(r.cost >= 0) || r.date > last) throw new Error('แถวแยกสินค้าของเพจไม่ถูกต้อง: ' + JSON.stringify(r));
+  const dayP = {}, dayQ = {}, dayPP = {};
   inp.ads.forEach((r) => { dayP[r.date] = (dayP[r.date] || 0) + r.cost; });
   inp.productAds.forEach((r) => { dayQ[r.date] = (dayQ[r.date] || 0) + r.cost; });
+  inPP.forEach((r) => { dayPP[r.date] = (dayPP[r.date] || 0) + r.cost; });
   const off = Object.keys({ ...dayP, ...dayQ }).filter((d) => Math.abs((dayP[d] || 0) - (dayQ[d] || 0)) >= 0.05);
   if (off.length) throw new Error('ยอดรายเพจกับแยกสินค้าไม่เท่ากัน ' + off.length + ' วัน เช่น ' + off.slice(0, 3).join(', '));
+  const offPP = Object.keys(dayPP).filter((d) => Math.abs(dayPP[d] - (dayP[d] || 0)) >= 0.05);
+  if (offPP.length) throw new Error('ยอดแยกสินค้าของเพจไม่เท่ายอดรายเพจ ' + offPP.length + ' วัน เช่น ' + offPP.slice(0, 3).join(', '));
 
   const cfg = JSON.parse(await readFile(CFG, 'utf8')); cfg.api = String(cfg.api || '').replace(/\/+$/, '');
   const B = loadVault(await readFile(PAGE, 'utf8'));
@@ -88,8 +94,9 @@ async function main() {
   const snaps = (await api(cfg, '/snapshots', { token })).snapshots || [];
   if (!snaps.length) throw new Error('ยังไม่มีข้อมูลใน database');
   const cur = snaps[0];
-  const pubJ = await api(cfg, '/public?id=' + cur.id, { token });
-  const full = await api(cfg, '/full?id=' + cur.id, { token });
+  const RC = cacheFile(ROOT);
+  const got = await getRound(RC, cfg.api, cur, (p) => api(cfg, p, { token }));
+  const pubJ = got.public, full = got.full;
   const pub = await B.gunzipJSON(pubJ.public_gz);
   const now = Date.now();
 
@@ -110,8 +117,16 @@ async function main() {
     if (!o) prodNew++; else if (Math.abs(o.cost - r.cost) > 0.005) prodChanged++;
     prodMap.set(k, { date: r.date, product: r.product, cost: r.cost, at: now });
   }
+  const oldPP = pub.productAdsPage || [];
+  const ppMap = new Map(oldPP.map((r) => [r.date + '|' + r.page + '|' + r.product, r]));
+  for (const d of new Set(inPP.map((r) => r.date))) for (const k of [...ppMap.keys()]) if (k.startsWith(d + '|')) ppMap.delete(k);   // วันที่นำเข้า = แทนทั้งวัน
+  for (const r of inPP) ppMap.set(r.date + '|' + r.page + '|' + r.product, { date: r.date, page: r.page, product: r.product, cost: r.cost, at: now });
   const ads = [...adsMap.values()].sort((a, b) => a.date.localeCompare(b.date) || a.page.localeCompare(b.page));
+  const inDays = new Set(inp.productAds.map((r) => r.date)), inKeys = new Set(inp.productAds.map((r) => r.date + '|' + r.product));
+  // วันที่นำเข้า: แถวแยกสินค้าเดิมที่ไม่มีในไฟล์ (สินค้าเปลี่ยนกลุ่ม เช่น เดิม Gluta ตอนนี้เป็นโปรคละ) ต้องเป็น 0 ไม่อย่างนั้นยอดเก่าค้าง (สร้างแถวใหม่ ไม่แก้ของเดิม)
+  for (const [k, r] of prodMap) if (inDays.has(r.date) && !inKeys.has(k) && r.cost) { prodMap.set(k, { ...r, cost: 0, at: now }); prodChanged++; }
   const productAds = [...prodMap.values()].sort((a, b) => a.date.localeCompare(b.date) || a.product.localeCompare(b.product));
+  const productAdsPage = [...ppMap.values()].sort((a, b) => a.date.localeCompare(b.date) || a.page.localeCompare(b.page) || a.product.localeCompare(b.product));
 
   // สรุปรายเดือน ก่อน -> หลัง
   const sumBy = (rows, f) => rows.reduce((m, r) => { const k = f(r); m[k] = (m[k] || 0) + r.cost; return m; }, {});
@@ -124,16 +139,21 @@ async function main() {
   const pp = (rows) => sumBy(rows.filter((r) => r.date.startsWith('2026-11')), (r) => r.page || r.product);
   console.log('พ.ย. แยกสินค้า ก่อน', JSON.stringify(Object.fromEntries(Object.entries(pp(oldProd)).map(([k, v]) => [k, Math.round(v)]))));
   console.log('พ.ย. แยกสินค้า หลัง', JSON.stringify(Object.fromEntries(Object.entries(pp(productAds)).map(([k, v]) => [k, Math.round(v)]))));
-  const summary = `MKT cost จากไฟล์เติมข้อมูล (ถึง ${last}) — รายเพจ ใหม่ ${adsNew} / เปลี่ยน ${adsChanged} แถว · แยกสินค้า ใหม่ ${prodNew} / เปลี่ยน ${prodChanged} แถว`;
+  const ppb = sumBy(oldPP, (r) => r.date.slice(0, 7)), ppa = sumBy(productAdsPage, (r) => r.date.slice(0, 7));
+  if (inPP.length) for (const m of [...new Set([...Object.keys(ppb), ...Object.keys(ppa)])].sort()) console.log(`${m}  แยกสินค้าของเพจ ${money(ppb[m] || 0).padStart(10)} -> ${money(ppa[m] || 0).padStart(10)}`);
+  const src = inp.source || 'ไฟล์เติมข้อมูล';
+  const summary = `MKT cost จาก${src} (ถึง ${last}) — รายเพจ ใหม่ ${adsNew} / เปลี่ยน ${adsChanged} แถว · แยกสินค้า ใหม่ ${prodNew} / เปลี่ยน ${prodChanged} แถว` + (inPP.length ? ` · แยกสินค้าของเพจ ${inPP.length} แถว` : '');
   console.log(summary);
   if (!APPLY) { console.log('\nยังไม่ได้บันทึก — ถ้าตัวเลขถูกต้อง รันอีกครั้งพร้อม --apply'); return 0; }
 
   pub.ads = ads; pub.productAds = productAds;
+  if (inPP.length) pub.productAdsPage = productAdsPage;
   const after = (await api(cfg, '/snapshots', { token })).snapshots || [];
   if (!after.length || after[0].id !== cur.id) { await log('↷ ไม่บันทึก — มีรอบใหม่เข้ามาระหว่างทำ (รันใหม่อีกครั้ง)'); return 2; }
-  const body = { source: 'build', public_gz: await B.gzipB64(pub), full_enc: full.full_enc,
+  const body = { source: 'build', public_gz: await B.packPublic(pub, key), full_enc: full.full_enc,   // แบบแบ่งก้อน (17 พ.ย. 69)
     file_count: cur.file_count, order_count: cur.order_count, note: summary };
   const res = await publishSnapshot(cfg, body, token);
+  await rememberPublished(RC, cfg.api, res.snapshot, body);
   await log(`✅ บันทึกรอบ ${res.snapshot.id} — ${summary}`);
   return 0;
 }

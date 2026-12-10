@@ -4,3 +4,7 @@ dashboard-UNLOCKED*.html
 api/node_modules/
 api/dist/
 api/function.zip
+
+# เอกสารที่มีเบอร์ลูกค้าจริง: เก็บไว้ในเครื่องเท่านั้น ห้ามขึ้น GitHub (repo นี้ public)
+docs/superpowers/plans/2026-11-19-customer-phone-links.md
+docs/superpowers/specs/2026-11-19-customer-phone-links-design.md
