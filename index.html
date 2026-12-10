@@ -3738,6 +3738,7 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
 
 /* ---- Operation: ส่งของ GoSell (10 ธ.ค. 69) ---- */
 .ops-seg{ margin-bottom:14px; }
+.ops-stock{ display:flex; } .ops-stock > .st-card{ flex:1; }
 .gs-head-btns{ display:flex; gap:8px; align-items:center; } #gsOpsCopied{ font-size:12px; color:var(--text-muted); }
 .gs-daybar{ display:flex; gap:6px; align-items:center; margin:2px 0 12px; }
 .gs-daybar input[type=date]{ padding:6px 10px; border-radius:10px; border:1px solid var(--border); background:var(--surface-2); color:var(--text-primary); font-family:var(--font); font-size:13px; }
@@ -4092,7 +4093,8 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
 
   <!-- ==================== หน้าตีคืน MC (สลับจากเมนูแถบซ้าย) ==================== -->
   <div id="returnsPage">
-    <div class="seg ops-seg" id="opsSeg"><button data-ops="ship" class="active">📦 ส่งของ GoSell</button><button data-ops="returns">↩ ตีคืน MC</button></div>
+    <div class="seg ops-seg" id="opsSeg"><button data-ops="ship" class="active">📦 ส่งของ GoSell</button><button data-ops="stock">📊 สต็อก</button><button data-ops="returns">↩ ตีคืน MC</button></div>
+    <div id="opsStock" style="display:none;"><div id="stockRowOps" class="ops-stock"></div></div>
     <div id="opsShip">
       <div class="card" style="margin-bottom:14px;" id="gosellCard">
         <div class="card-head" style="align-items:flex-start;">
@@ -6566,10 +6568,13 @@ function stockSummary(ledger, lines, today){
   });
 }
 function renderStock(){
-  const el = typeof document !== 'undefined' && document.getElementById('stockRow'); if(!el) return;
-  if(!STOCK_LEDGER){ el.innerHTML = ''; return; }
+  // วาดที่หน้าภาพรวม (#stockRow) และหน้า Operation แท็บสต็อก (#stockRowOps — 10 ธ.ค. 69)
+  const els = typeof document === 'undefined' ? [] : ['stockRow', 'stockRowOps'].map(id => document.getElementById(id)).filter(Boolean);
+  if(!els.length) return;
+  const put = h => els.forEach(e => { e.innerHTML = h; });
+  if(!STOCK_LEDGER){ put(''); return; }
   const list = stockSummary(STOCK_LEDGER, STOCK_LINES, stDateTH(new Date()));
-  if(!list.length){ el.innerHTML = ''; return; }
+  if(!list.length){ put(''); return; }
   const N = v => Math.round(+v || 0).toLocaleString('th-TH');
   const E = v => String(v).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const D = iso => `${+iso.slice(8, 10)} ${ST_TH[+iso.slice(5, 7) - 1]}`;
@@ -6587,10 +6592,10 @@ function renderStock(){
       + `<td class="sk-num">${N(o.s7)}</td><td class="sk-num">${N(o.mtd)}</td><td class="sk-num">${(o.avg || 0).toLocaleString('th-TH', { maximumFractionDigits: 1 })}</td>`
       + `<td class="sk-state">${state1(o)}</td></tr>`;
   };
-  el.innerHTML = `<div class="st-card"><div class="st-head"><b>สต็อกสินค้า (ชิ้น)</b><span>สมุดสต็อก${last ? ' · แก้ล่าสุด ' + D(last) : ''} · ทั้งบริษัท</span></div>`
+  put(`<div class="st-card"><div class="st-head"><b>สต็อกสินค้า (ชิ้น)</b><span>สมุดสต็อก${last ? ' · แก้ล่าสุด ' + D(last) : ''} · ทั้งบริษัท</span></div>`
     + `<div class="sk-wrap"><table class="sk-tbl"><thead><tr><th>สินค้า</th><th class="sk-num">คงเหลือ</th><th class="sk-num">ขาย 7 วัน</th><th class="sk-num">เดือนนี้</th><th class="sk-num">เฉลี่ย/วัน</th><th>พอขายอีก</th></tr></thead>`
     + `<tbody>${list.map(tr).join('')}</tbody></table></div>`
-    + `<div class="st-sub">คงเหลือ = นับล่าสุด + ของเข้า − ขายหลังวันนับ · เฉลี่ยจาก 28 วัน · ชี้ที่ชื่อสินค้าเพื่อดูวิธีคิด</div></div>`;
+    + `<div class="st-sub">คงเหลือ = นับล่าสุด + ของเข้า − ขายหลังวันนับ · เฉลี่ยจาก 28 วัน · ชี้ที่ชื่อสินค้าเพื่อดูวิธีคิด</div></div>`);
 }
 /* STOCK END */
 
@@ -13694,7 +13699,7 @@ function exportGoSell(){
 function gosellWire(){
   const card = document.getElementById('gosellCard');
   if(!card) return;
-  try{ opsTab = localStorage.getItem('hylme_ops_tab') === 'returns' ? 'returns' : 'ship'; }catch(err){}
+  try{ const t = localStorage.getItem('hylme_ops_tab'); opsTab = t === 'returns' || t === 'stock' ? t : 'ship'; }catch(err){}
   applyOpsTab();
   const go = d => { if(/^\d{4}-\d{2}-\d{2}$/.test(d)){ gosellDay = d; gosellSchedDay = ''; renderGoSellCard(); } };
   document.getElementById('btnExportGoSell').addEventListener('click', exportGoSell);
@@ -13733,15 +13738,16 @@ function gosellWire(){
     opsTab = t.dataset.ops;
     try{ localStorage.setItem('hylme_ops_tab', opsTab); }catch(err){}
     applyOpsTab();
-    if(opsTab === 'ship') renderGoSellCard(); else renderReturnsPage();
+    if(opsTab === 'ship') renderGoSellCard(); else if(opsTab === 'stock') renderStock(); else renderReturnsPage();
   });
 }
 let opsTab = 'ship';
 function applyOpsTab(){
   document.querySelectorAll('#opsSeg button[data-ops]').forEach(b => b.classList.toggle('active', b.dataset.ops === opsTab));
-  const a = document.getElementById('opsShip'), r = document.getElementById('rtBody');
-  if(a) a.style.display = opsTab === 'ship' ? '' : 'none';
-  if(r) r.style.display = opsTab === 'ship' ? 'none' : '';
+  [['opsShip', 'ship'], ['opsStock', 'stock'], ['rtBody', 'returns']].forEach(([id, k]) => {
+    const el = document.getElementById(id);
+    if(el) el.style.display = opsTab === k ? '' : 'none';
+  });
 }
 /* GOSELL CARD END */
 

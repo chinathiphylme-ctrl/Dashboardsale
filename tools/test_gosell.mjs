@@ -193,5 +193,6 @@ ok(/localStorage\.setItem\(GOSELL_CONFIRM_KEY/.test(html), 'ticks remembered on 
 ok(/HylmeVault\.isLocked\(\)/.test(html.slice(html.indexOf('function exportGoSell(')).slice(0, 400)), 'staff login (masked data) cannot download the file');
 ok(/gosellExcludedReps\.has\(r\)/.test(html), 'own rep filter');
 ok(/writeText\(GOSELL_OPS_TEXT\)/.test(html), 'copy button for the operations summary');
+ok(html.includes('id="stockRowOps"') && html.includes('data-ops="stock"') && /\['stockRow', 'stockRowOps'\]/.test(html), 'stock table also drawn in the Operation page (tab สต็อก)');
 console.log(bad ? `${bad} FAILED` : 'all passed');
 process.exit(bad ? 1 : 0);
