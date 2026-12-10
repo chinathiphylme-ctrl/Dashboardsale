@@ -1,6 +1,7 @@
 // node tools/test_gosell.mjs — Export GoSell (owner 10 Dec 2026): ship Olive Oil through GoSell in the Pancake order-export layout
 //   only GoSell products go in the file (mixed orders: GoSell lines only, rest ships from another warehouse) ·
-//   orders the MC card holds still go in the file, the internal note says "⛔ จอง — ยังไม่ส่ง" · COD = Pancake's COD (transfer = 0)
+//   each order ticked confirmed / not confirmed (default: not confirmed when the MC hold rules apply) — not confirmed =
+//   status "ใหม่" + note "⛔ ยังไม่ยืนยัน" · ship-date note -> บันทึกการจัดส่ง · COD = Pancake's COD (transfer = 0)
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -19,7 +20,7 @@ const ctx = {
   cleanPhone: (p) => String(p || '').replace(/^\+66/, '0'),
   buildAddress: (a) => (a ? a['Address Line 1'] : ''),
   resolveProvince: (a) => ({ province: (a && a['Province']) || '', source: 'field' }),
-  mcNoteShipHold: (n) => (String(n).includes('จัดส่ง') ? { text: 'หมายเหตุมีคำว่า "จัดส่ง"' } : null),
+  mcNoteShipHold: (n) => (/จัดส่ง 25/.test(n) ? { text: 'นัดส่ง 25/12/2569', label: '25/12/2569' } : String(n).includes('จัดส่ง') ? { text: 'หมายเหตุมีคำว่า "จัดส่ง"', label: '' } : null),
   mcRepeatOf: () => null,
   isSkuApproved: (p) => p['Product Code'] !== 'HM-PRE-01',
   isPreorderItem: () => false,
@@ -85,8 +86,17 @@ ok(r.cod === Math.round(1440 * 900 / 1390) && /แยกส่ง/.test(r.notes)
 ok(b.nSplit === 1 && b.flagged.some((f) => f.leadId === 'PK-103'), 'mixed order listed for checking');
 ok(!row('PK-104'), 'order without GoSell products is not in the file');
 r = row('PK-105');
-ok(r && r.hold && r.notes.startsWith('⛔ จอง — ยังไม่ส่ง') && /จัดส่ง 25 ธ.ค\./.test(r.notes), 'held order stays in the file with the hold mark + internal note');
-ok(b.nHold === 1 && b.flagged.some((f) => f.leadId === 'PK-105' && f.hold), 'held order listed as จอง');
+ok(r && r.hold && !r.confirmed && r.status === 'ใหม่' && r.notes.startsWith('⛔ ยังไม่ยืนยัน') && /จัดส่ง 25 ธ.ค\./.test(r.notes), 'scheduled order: in the file, not confirmed (status ใหม่), mark + internal note');
+ok(r.shipNote === 'จัดส่งวันที่ 25/12/2569', 'scheduled date goes to บันทึกการจัดส่ง: ' + r.shipNote);
+ok(b.nHold === 1 && b.nSched === 1 && b.flagged.some((f) => f.leadId === 'PK-105' && f.hold), 'not-confirmed order listed for checking');
+ok(row('PK-101').confirmed && row('PK-101').status === 'ยืนยันแล้ว' && row('PK-101').shipNote === '', 'normal order confirmed by default');
+// ticks override the default
+const ov = { 'PK-105': true, 'PK-101': false };
+const b3 = ctx.B(leads, products, cab, null, new Date(2026, 11, 10), (id) => ov[id]);
+const r3 = (id) => b3.rows.find((x) => x.leadId === id);
+ok(r3('PK-105').confirmed && r3('PK-105').status === 'ยืนยันแล้ว' && !r3('PK-105').notes.startsWith('⛔'), 'ticked scheduled order -> confirmed, no mark');
+ok(!r3('PK-101').confirmed && r3('PK-101').status === 'ใหม่' && r3('PK-101').notes.startsWith('⛔ ยังไม่ยืนยัน — ยังไม่ส่ง (เลือกเอง)'), 'unticked order -> ใหม่ + "(เลือกเอง)"');
+ok(b3.nHold === 1, 'count follows the ticks');
 ok(!row('PK-106') && b.skipped.some((s) => s.leadId === 'PK-106'), 'payment unknown -> skipped and listed');
 ok(!row('PK-107'), 'marketplace order is not in the file');
 r = row('PK-108');
@@ -101,6 +111,7 @@ ok(aoa.every((x) => x.length === 33), 'every row has the 33 columns of the templ
 const H = vm.runInContext('GOSELL_HEADERS', ctx);
 ok(H.length === 33 && H[0] === 'ลำดับตัวเลข' && H[20] === 'หมายเหตุภายใน' && H[31] === 'COD', 'header order matches the Pancake layout');
 const r101 = aoa.find((x) => x[1] === 101);
+ok(aoa.find((x) => x[1] === 105)[H.indexOf('บันทึกการจัดส่ง')] === 'จัดส่งวันที่ 25/12/2569' && aoa.find((x) => x[1] === 105)[H.indexOf('สถานะ')] === 'ใหม่', 'บันทึกการจัดส่ง / สถานะ columns');
 ok(r101[H.indexOf('ส่วนลด')] === 135 && r101[H.indexOf('COD')] === 1315 && r101[H.indexOf('ตำบล/แขวง')] === 'บ้าน0' && r101[H.indexOf('รหัสรุ่น')] === 'Hylme Organic Extra Virgin Olive Oil', 'values land in the right columns');
 
 // ---- multi-line: discount / COD only on the first line ----
@@ -117,11 +128,13 @@ vm.runInContext(pk.slice(pk.indexOf('function pkField('), pk.indexOf('function p
 ok(JSON.stringify(c2.R({ COD: 0 }, 'COD', '__cod')) === '{"__cod":0}' && JSON.stringify(c2.R({}, 'COD', '__cod')) === '{}', 'COD 0 kept, missing column left out');
 
 // ---- page wiring ----
-for (const id of ['gosellCard', 'gosellSummary', 'btnExportGoSell', 'btnGoSellPreview', 'btnGoSellFlagged', 'gosellPreviewWrap', 'gosellFlaggedWrap'])
+for (const id of ['gosellCard', 'gosellSummary', 'gosellRepFilter', 'btnExportGoSell', 'btnGoSellPreview', 'btnGoSellFlagged', 'gosellPreviewWrap', 'gosellFlaggedWrap'])
   ok(html.includes(`id="${id}"`), 'element #' + id);
 ok(html.indexOf('id="gosellCard"') > html.indexOf('id="mcCard"'), 'GoSell card sits right after the MC card');
 const mcBody = html.slice(html.indexOf('function renderMcCard(){'), html.indexOf('/* GOSELL CARD START'));
 ok(/renderGoSellCard\(\);\s*\}\s*$/.test(mcBody), 'refreshes with the MC card (same filters)');
+ok(/data-gsok="\$\{r\.leadId\}"/.test(html) && /gosellConfirm\[cb\.dataset\.gsok\] = cb\.checked/.test(html), 'per-order confirm tick');
+ok(/gosellExcludedReps\.has\(mcRepKey/.test(html), 'own rep filter');
 ok(/getElementById\('btnExportGoSell'\)\.addEventListener\('click', exportGoSell\)/.test(html), 'download button wired');
 console.log(bad ? `${bad} FAILED` : 'all passed');
 process.exit(bad ? 1 : 0);

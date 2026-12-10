@@ -1273,6 +1273,10 @@
 .fold-card[open] > summary.fold-sum{ margin-bottom:10px; }
 .fold-card > summary.fold-sum h3{ margin:0; }
 .fold-hint{ font-size:11.5px; color:var(--text-muted); font-weight:500; }
+.retired{ display:none !important; }   /* การ์ดที่เจ้าของให้เอาออก (10 ธ.ค. 69) */
+#backendBody .bk-sec:first-child{ margin-top:4px; }
+/* การ์ดที่พับในหลังบ้าน: หัวข้ออยู่บน summary แล้ว ไม่ต้องซ้ำข้างใน */
+.fold-card > .fold-inner > .card-head h3, .fold-card > .fold-inner > .card-title{ display:none; }
 .sk-wrap{ overflow-x:auto; }
 .sk-tbl{ width:100%; border-collapse:collapse; font-size:13px; }
 .sk-tbl th{ text-align:left; font-size:11.5px; color:var(--text-secondary); font-weight:600; padding:6px 8px; border-bottom:1px solid var(--border); white-space:nowrap; }
@@ -4015,8 +4019,8 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
     </details>
 
     <!-- ยกเลิก / Export POS: ย้ายไปแผง "หลังบ้าน" ตอนโหลดหน้า (ตามเดิม) -->
-    <div class="card" style="margin-bottom:14px; display:none;" id="cancelCard"></div>
-    <div class="card" style="margin-bottom:14px;" id="posCard">
+    <div class="card retired" style="margin-bottom:14px; display:none;" id="cancelCard"></div>
+    <div class="card retired" style="margin-bottom:14px;" id="posCard">
       <div class="card-head">
         <div><h3>Export รายการขาย (POS Transaction)</h3><div class="card-sub">ไฟล์ POS แสดงบิลที่นับยอด และแยกบิลยกเลิกในชีตออเดอร์ยกเลิกพร้อมเหตุผล — รวมทุกทีมในช่วงที่เลือก</div></div>
       </div>
@@ -4062,148 +4066,10 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
   <!-- ==================== BACKEND / DATA MANAGEMENT (moved to bottom for presentation) ==================== -->
   <button class="backend-toggle" id="backendToggle">
     <span>⚙ จัดการข้อมูล &amp; นำเข้า–ส่งออก (หลังบ้าน)</span>
-    <span class="hint">Export ลูกค้า/ชีตโทร • ใบปะหน้า MC • Export Transaction • สรุปยอดขายส่งทีม • อัปโหลด/ลบไฟล์ • ออเดอร์ยกเลิก <span class="caret">▾</span></span>
+    <span class="hint">ส่งของ MC / GoSell • Export แต้ม / Transaction • ค่าโฆษณา • ค้นหา–ยกเลิกออเดอร์ • นำเข้าไฟล์</span></span>
   </button>
   <div id="backendBody" class="collapsed">
-<details id="metaAdsCard" style="margin:16px 0;padding:16px;border:1px solid var(--border);border-radius:16px;background:var(--surface-1)">
-<summary style="cursor:pointer;font-weight:700">นำเข้าไฟล์ Ads Manager (CSV) — แยกเพจ + แยกสินค้าอัตโนมัติ</summary>
-<p class="card-sub">Ads Manager → แท็บ <b>"โฆษณา"</b> → ไม่ติ๊กแคมเปญใด / ไม่มีตัวกรอง → เลือกวัน และแบ่งตาม <b>"วัน"</b> → คอลัมน์ต้องมี ชื่อแคมเปญ · ชื่อชุดโฆษณา · ชื่อโฆษณา → Export เป็น CSV<br>
-ไฟล์เดียวเติมทั้ง Ads รายเพจ (ค่าแอด + ยอดทัก) และ Ads แยกสินค้า • วันเดิมถูกแทนด้วยตัวเลขล่าสุด ไม่บวกซ้ำ • ยอดใน Ads Manager ยังขยับหลังจบวัน แนะนำนำเข้าย้อนหลัง 3 วันทุกเช้า</p>
-<input type="file" id="metaAdsFile" accept=".csv,text/csv" onchange="metaAdsLoad(this)">
-<div id="metaAdsMessage" role="status" style="margin:12px 0;white-space:pre-wrap"></div><div id="metaAdsFix"></div><div id="metaAdsPreview" class="heat-scroll"></div>
-<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn primary" id="metaAdsSave" onclick="metaAdsSave()" disabled="">บันทึกทั้งรายเพจและแยกสินค้า</button></div>
-<p class="card-sub">บันทึกในเบราว์เซอร์นี้ก่อน — กด "บันทึกลง Database" เพื่อให้ทุกคนเห็น</p></details>
-<details id="adsInputCard" style="margin:16px 0;padding:16px;border:1px solid var(--border);border-radius:16px;background:var(--surface-1)">
-<summary style="cursor:pointer;font-weight:700">นำเข้ารายงานต้นทุน Ads จาก LINE</summary>
-<p class="card-sub">วางรายงานได้หลายวัน • วันที่ 69 = พ.ศ. 2569 • เพจและวันเดิมจะถูกแทนที่ ไม่บวกซ้ำ</p>
-<label for="adsText">ข้อความรายงานประจำวัน</label>
-<textarea id="adsText" rows="8" style="width:100%;margin:10px 0;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-primary);font:inherit" placeholder="รายงานต้นทุน Ads รายวัน
-📆 วันที่ : 16/09/69
-*เพจ Hylme*
-💰 ใช้จ่าย : ฿17,260.07"></textarea>
-<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="adsPreview()">ตรวจสอบรายงาน</button><button class="btn primary" id="adsSave" onclick="adsSave()" disabled="">บันทึกต้นทุน</button><button class="btn" onclick="adsExport()">ดาวน์โหลดรายงานต้นทุนสำรอง</button></div>
-<div id="adsMessage" role="status" style="margin:12px 0;white-space:pre-wrap"></div><div id="adsPreview" class="heat-scroll"></div>
-<p class="card-sub">ข้อมูลบันทึกในเบราว์เซอร์นี้ หากย้ายเครื่องให้ใช้รายงานสำรองวางนำเข้า หรือดาวน์โหลดเว็บแบบฝังข้อมูลจากเมนูเดิม</p>
-<details><summary>รายการต้นทุนที่บันทึกแล้ว</summary><div id="adsHistory" class="heat-scroll"></div></details></details>
-<details id="prodAdsInputCard" style="margin:16px 0;padding:16px;border:1px solid var(--border);border-radius:16px;background:var(--surface-1)">
-<summary style="cursor:pointer;font-weight:700">นำเข้า Ads Spend แยกสินค้า จาก Google Sheet</summary>
-<p class="card-sub">คัดลอกตาราง Spend Ads (ใช้จริง) ทั้งชุดพร้อมหัวตาราง (Daily Oils | Mag 30 | Gluta | …) มาวางได้เลย • 1 แถว = 1 วัน • วันและสินค้าเดิมจะถูกแทนที่ ไม่บวกซ้ำ • แถวที่ไม่ใช่ Spend รายสินค้า (เช่นบล็อกยอดทัก/ออเดอร์ของเพจ) จะถูกข้าม</p>
-<label for="prodAdsText">ตาราง Spend Ads รายสินค้า</label>
-<textarea id="prodAdsText" rows="8" style="width:100%;margin:10px 0;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-primary);font:inherit" placeholder="	Daily Oils	Mag 30	Gluta	EVOO(ข)	GABA	Mag 60	Fiber	EVOO(ซ)
-01/09/2026	฿8,418.33	฿4,536.16	฿1,185.69	฿7,613.61	฿0.00	฿0.00	฿0.00	฿0.00"></textarea>
-<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="prodAdsPreview()">ตรวจสอบตาราง</button><button class="btn primary" id="prodAdsSave" onclick="prodAdsSave()" disabled="">บันทึก Ads แยกสินค้า</button></div>
-<div id="prodAdsMessage" role="status" style="margin:12px 0;white-space:pre-wrap"></div><div id="prodAdsPreview" class="heat-scroll"></div>
-<p class="card-sub">ข้อมูลบันทึกในเบราว์เซอร์นี้ ถ้าจะให้ทุกคนเห็นให้ดาวน์โหลดเว็บแบบฝังข้อมูลจากเมนูเดิม</p>
-<details><summary>Ads แยกสินค้าที่บันทึกแล้ว</summary><div id="prodAdsHistory" class="heat-scroll"></div></details></details>
-
-
-
-    <div class="card" style="margin-bottom:14px;" id="customerMasterCard">
-      <div class="card-head">
-        <div><h3>Customer Master — ฐานลูกค้า &amp; ซื้อซ้ำ</h3>
-        <div class="card-sub">รวมออเดอร์ทั้งหมดเป็น <b>1 ลูกค้า = 1 แถว</b> โดย GoSell ใช้ <b>หมายเลขลูกค้า</b> เป็น Customer ID หลัก และข้อมูลเดิมใช้เบอร์โทรเป็นตัวสำรอง เพื่อดู First Order / Last Order / จำนวนครั้งซื้อ / ยอดสะสม / สินค้าที่ซื้อ / รอบซื้อซ้ำ และ Lifecycle ของลูกค้า</div></div>
-      </div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">
-        <select id="cmStage" style="padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-primary);font-family:var(--font);font-size:12.5px;">
-          <option value="all">Lifecycle: ทั้งหมด</option>
-          <option value="Starter">Starter — ซื้อ 1 ครั้ง</option>
-          <option value="Balance">Balance — ซื้อ 2–3 ครั้ง</option>
-          <option value="Loyal">Loyal — ซื้อ 4+ ครั้ง</option>
-          <option value="Due">Due to Reorder — ใกล้รอบซื้อ</option>
-          <option value="At Risk">At Risk — เลยรอบซื้อ</option>
-          <option value="Lapsed">Lapsed — หายไปนาน</option>
-        </select>
-        <select id="cmSort" style="padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-primary);font-family:var(--font);font-size:12.5px;">
-          <option value="last">เรียง: ซื้อครั้งล่าสุด</option>
-          <option value="amount">เรียง: ยอดสะสมสูงสุด</option>
-          <option value="orders">เรียง: จำนวนออเดอร์สูงสุด</option>
-          <option value="days">เรียง: ห่างจากการซื้อนานสุด</option>
-        </select>
-        <input id="cmSearch" type="search" placeholder="ค้นหา Customer ID / ชื่อ / เบอร์โทร / สินค้า" style="min-width:260px;padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-primary);font-family:var(--font);font-size:12.5px;">
-      </div>
-      <div id="cmSummary" style="font-size:13px;color:var(--text-secondary);margin-bottom:14px;line-height:1.9;"></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button class="btn primary" id="btnExportCustomerMaster">ดาวน์โหลด Customer Master (.xlsx)</button>
-        <button class="table-toggle" id="btnCmPreview">ดูฐานลูกค้า</button>
-      </div>
-      <div id="cmPreviewWrap" style="display:none;margin-top:14px;"></div>
-    </div>
-    <div class="card" style="margin-bottom:14px;" id="contactCard">
-      <div class="card-head">
-        <div><h3>Export ข้อมูลลูกค้า (Contact Template)</h3>
-        <div class="card-sub">กรอกข้อมูลลูกค้าลงไฟล์ <b>contact.xlsx</b> ให้อัตโนมัติ พร้อม import เข้าระบบ CRM ได้เลย — รวมลูกค้าที่เบอร์โทรเดียวกันเป็น 1 แถว แล้วนับจำนวนออเดอร์/ยอดซื้อสะสมให้ (ใช้ตัวกรองทีม/ผู้ดูแลด้านบนด้วย)<br>
-        <b>owner</b> = <code>Thanyanat Noipuk</code> ทุกแถว • <b>created_by</b> = ผู้ดูแลจริงของออเดอร์แรก (kanpriyanaka Noon / Jiruschode Hylme / Thanyanat Noipuk / Chitanuch Chitranondh — ชื่ออื่นเช่น TRADER คงเดิม) • <b>source</b> ตัดคำว่า “Facebook” นำหน้าออก</div></div>
-      </div>
-      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
-        <select id="ctScope" style="padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-primary);font-family:var(--font);font-size:12.5px;">
-          <option value="month">ช่วง: ทั้งเดือนของช่วงที่เลือกอยู่</option>
-          <option value="period">ช่วง: ตามที่เลือกอยู่บนแดชบอร์ด</option>
-          <option value="all">ช่วง: ทั้งหมดที่อัปโหลด</option>
-        </select>
-        <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-secondary);cursor:pointer;font-weight:600;">
-          <input type="checkbox" id="ctDropMasked" style="width:15px;height:15px;accent-color:var(--series-1);cursor:pointer;">
-          ตัดลูกค้าที่ข้อมูลถูกปิดบังออก (ชื่อมี * เช่น ช******ม)
-        </label>
-        <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-secondary);cursor:pointer;font-weight:600;">
-          <input type="checkbox" id="ctNeedPhone" style="width:15px;height:15px;accent-color:var(--series-1);cursor:pointer;">
-          เฉพาะรายที่มีเบอร์โทรที่ใช้ได้
-        </label>
-      </div>
-      <div id="ctSummary" style="font-size:13px; color:var(--text-secondary); margin-bottom:14px; line-height:1.9;"></div>
-      <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button class="btn primary" id="btnExportContact">ดาวน์โหลด Excel (Contact Template)</button>
-        <button class="table-toggle" id="btnCtPreview">ดูรายการที่จะ export</button>
-      </div>
-      <div id="ctPreviewWrap" style="display:none; margin-top:14px;"></div>
-
-      <div style="margin-top:20px; padding-top:16px; border-top:1px solid var(--border);">
-        <h3 style="margin:0 0 5px; font-size:15px;">ชีตโทรติดตามลูกค้า (Call Sheet)</h3>
-        <div class="card-sub" style="margin-bottom:13px;">
-          Export รายชื่อออกมาเป็นเลย์เอาต์ชีตโทร <b>24 คอลัมน์</b> — เติมให้แค่
-          <b>ชื่อลูกค้า / เบอร์โทร / สินค้าที่คุย / วันที่สั่ง</b>
-          — ชื่อสินค้าใช้แบบสั้น <code>Daily Oils</code> / <code>Magnesium</code> / <code>Gluta</code> / <code>Olive Oils</code> ให้ตรงกับ dropdown ในชีต
-          (วันที่สั่ง = ออเดอร์ล่าสุด) — ช่องที่เหลือเว้นว่างไว้ให้ทีมกรอกตอนโทร<br>
-          ใช้ตัวกรองช่วง / ทีม / ผู้ดูแล และเช็กบ็อกซ์ด้านบนร่วมกัน<br>
-          <b>หมายเหตุ:</b> รูปแบบ <code>วว-ดด</code> จะโดน Google Sheets แปลงเป็นวันที่เอง (12-08 → 8 Dec) เพราะเลขหน้า ≤ 12 — ถ้าอยากได้หน้าตาแบบนั้นจริง ๆ ให้ตั้งคอลัมน์เป็น <b>รูปแบบ › ตัวเลข › ข้อความธรรมดา</b> ก่อน paste
-        </div>
-        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
-          <select id="clRowMode" style="padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-primary);font-family:var(--font);font-size:12.5px;">
-            <option value="customer">1 แถว = ลูกค้า 1 ราย (รวมทุกออเดอร์)</option>
-            <option value="lead">1 แถว = 1 ออเดอร์ (lead)</option>
-          </select>
-          <select id="clFmt" style="padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-primary);font-family:var(--font);font-size:12.5px;">
-            <option value="csv">ไฟล์ CSV (paste เข้า Google Sheets)</option>
-            <option value="xlsx">ไฟล์ Excel (.xlsx)</option>
-          </select>
-          <select id="clProdMode" style="padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-primary);font-family:var(--font);font-size:12.5px;" title="ถ้าชีตมี dropdown ของสินค้า ให้เลือกแบบ 'สินค้าหลักอย่างเดียว' ค่าจะตรงตัวเลือกเสมอ">
-            <option value="main">สินค้าที่คุย: สินค้าหลักอย่างเดียว (ตรง dropdown)</option>
-            <option value="all">สินค้าที่คุย: ทุกชิ้นที่เคยซื้อ (คั่นด้วย , )</option>
-          </select>
-          <select id="clDateFmt" style="padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-primary);font-family:var(--font);font-size:12.5px;" title="Google Sheets จะแปลง 12-08 เป็นวันที่ (8 Dec) โดยอัตโนมัติ — เลือกรูปแบบที่ไม่โดนแปลง">
-            <option value="iso">วันที่สั่ง: 2026-08-12 (เป็นวันที่จริง เรียง/คำนวณได้)</option>
-            <option value="thai">วันที่สั่ง: 12 ส.ค. (ข้อความ ไม่ถูกแปลง)</option>
-            <option value="dm">วันที่สั่ง: 12-08 (แบบชีตเดิม — Sheets อาจแปลงเป็นวันที่)</option>
-          </select>
-          <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-secondary);cursor:pointer;font-weight:600;">
-            <input type="checkbox" id="clDash" checked="" style="width:15px;height:15px;accent-color:var(--series-1);cursor:pointer;">
-            ใส่ขีดในเบอร์ 08X-XXX-XXXX (กันเลข 0 หน้าหายตอน paste)
-          </label>
-          <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-secondary);cursor:pointer;font-weight:600;">
-            <input type="checkbox" id="clNoHead" style="width:15px;height:15px;accent-color:var(--series-1);cursor:pointer;">
-            ไม่ใส่หัวคอลัมน์ (paste ต่อท้ายชีตเดิม)
-          </label>
-        </div>
-        <div id="clSummary" style="font-size:13px; color:var(--text-secondary); margin-bottom:13px; line-height:1.9;"></div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button class="btn primary" id="btnExportCallsheet">Export Lead → ชีตโทร</button>
-          <button class="table-toggle" id="btnClPreview">ดูตัวอย่าง 20 แถวแรก</button>
-        </div>
-        <div id="clPreviewWrap" style="display:none; margin-top:14px;"></div>
-      </div>
-    </div>
-
-    <div class="card" style="margin-bottom:14px;" id="orderEditCard"></div>
-    <div class="card" style="margin-bottom:14px;" id="custLinkCard"></div>
+    <div class="premium-section-head bk-sec"><span class="ps-num">01</span><div class="ps-copy"><div class="ps-title">ส่งของ</div><div class="ps-sub">ไฟล์ส่งของตามช่วงวันที่เลือกด้านบน — MC และ GoSell</div></div></div>
     <div class="card" style="margin-bottom:14px;" id="mcCard">
       <div class="card-head">
         <div><h3>Export ใบปะหน้าส่งของ (MC Template)</h3><div class="card-sub">กรอกข้อมูลออเดอร์ในช่วงที่เลือกอยู่ (รายวัน/รายสัปดาห์/รายเดือนตามแท็บด้านบน — รอบวันนับแบบเที่ยงคืนถึงเที่ยงคืนตามปฏิทิน) ลงในไฟล์ template MC ให้อัตโนมัติ พร้อมอัปโหลดเข้า MyCloud ได้เลยโดยไม่ต้องกรอกเอง — ติ๊กเลือกได้ว่าจะ export ของผู้ดูแลคนไหนบ้าง</div></div>
@@ -4221,18 +4087,20 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
     </div>
     <div class="card" style="margin-bottom:14px;" id="gosellCard">
       <div class="card-head">
-        <div><h3>Export ส่งของผ่าน GoSell</h3><div class="card-sub">ออเดอร์ในช่วงที่เลือกที่มีสินค้าของ GoSell (ตอนนี้ Olive Oil) ลงไฟล์ Excel แบบ export ของ Pancake พร้อมหมายเหตุภายใน — ออเดอร์ที่มีสินค้าอื่นปน ใส่เฉพาะส่วนของ GoSell · ออเดอร์ที่ MC ตั้งจอง ยังอยู่ในไฟล์แต่หมายเหตุขึ้นต้นว่า "⛔ จอง — ยังไม่ส่ง"</div></div>
+        <div><h3>Export ส่งของผ่าน GoSell</h3><div class="card-sub">ออเดอร์ในช่วงที่เลือกที่มีสินค้าของ GoSell (ตอนนี้ Olive Oil) ลงไฟล์ Excel แบบ export ของ Pancake พร้อมหมายเหตุภายใน — ติ๊ก <b>ยืนยัน</b> = คลังส่งเลย (สถานะ "ยืนยันแล้ว") · ไม่ติ๊ก = ยังไม่ส่ง (สถานะ "ใหม่") · นัดส่งตามวันเริ่มที่ไม่ติ๊ก และวันส่งอยู่ในช่อง "บันทึกการจัดส่ง" · ออเดอร์ที่มีสินค้าอื่นปน ใส่เฉพาะส่วนของ GoSell</div></div>
       </div>
+      <div id="gosellRepFilter"></div>
       <div id="gosellSummary" style="font-size:13px; color:var(--text-secondary); margin-bottom:14px; line-height:1.9;"></div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <button class="btn primary" id="btnExportGoSell">ดาวน์โหลด Excel (GoSell)</button>
-        <button class="table-toggle" id="btnGoSellPreview">ดูรายการที่จะ export</button>
-        <button class="table-toggle" id="btnGoSellFlagged">ดูรายการที่ต้องตรวจ / จอง</button>
+        <button class="table-toggle" id="btnGoSellPreview">ซ่อนรายการ</button>
+        <button class="table-toggle" id="btnGoSellFlagged">ดูรายการที่ต้องตรวจ</button>
       </div>
-      <div id="gosellPreviewWrap" style="display:none; margin-top:14px;"></div>
+      <div id="gosellPreviewWrap" style="margin-top:14px;"></div>
       <div id="gosellFlaggedWrap" style="display:none; margin-top:14px;"></div>
     </div>
 
+    <div class="premium-section-head bk-sec"><span class="ps-num">02</span><div class="ps-copy"><div class="ps-title">Export</div><div class="ps-sub">แต้มสมาชิก • รายการขายตามช่วงวันที่เลือกเอง</div></div></div>
     <!-- ==================== EXPORT แต้มสมาชิก (UploadPoint_Point&Spending) ==================== -->
     <div class="card" style="margin-bottom:14px;" id="pointCard">
       <div class="card-head">
@@ -4331,44 +4199,41 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
       <div id="rxPreviewWrap" style="display:none; margin-top:14px;"></div>
     </div>
 
-    <!-- ==================== สรุปยอดขายส่งทีม (ก๊อปวางในไลน์ได้เลย) ==================== -->
-    <div class="card" style="margin-bottom:14px;" id="reportCard">
-      <div class="card-head">
-        <div><h3>สรุปยอดขายส่งทีม</h3><div class="card-sub" id="rpSub"></div></div>
-        <button class="btn primary" id="btnRpCopy">📋 คัดลอกข้อความ</button>
-      </div>
-      <div id="rpWarn"></div>
-      <div class="rp-controls">
-        <label class="rp-field">Focus Set (บาท)
-          <input type="number" id="rpFocusSet" min="0" step="1" placeholder="1290">
-        </label>
-        <span class="rp-copied" id="rpCopied" style="display:none;">คัดลอกแล้ว ✓</span>
-      </div>
-      <div class="rp-out" id="rpOut"></div>
-      <div class="rp-note" id="rpNote"></div>
-    </div>
+    <div class="premium-section-head bk-sec"><span class="ps-num">03</span><div class="ps-copy"><div class="ps-title">ค่าโฆษณา</div><div class="ps-sub">นำเข้าไฟล์ Ads Manager • ต้นทุนรายเพจ • Ads แยกสินค้า</div></div></div>
+<details id="metaAdsCard" style="margin:16px 0;padding:16px;border:1px solid var(--border);border-radius:16px;background:var(--surface-1)">
+<summary style="cursor:pointer;font-weight:700">นำเข้าไฟล์ Ads Manager (CSV) — แยกเพจ + แยกสินค้าอัตโนมัติ</summary>
+<p class="card-sub">Ads Manager → แท็บ <b>"โฆษณา"</b> → ไม่ติ๊กแคมเปญใด / ไม่มีตัวกรอง → เลือกวัน และแบ่งตาม <b>"วัน"</b> → คอลัมน์ต้องมี ชื่อแคมเปญ · ชื่อชุดโฆษณา · ชื่อโฆษณา → Export เป็น CSV<br>
+ไฟล์เดียวเติมทั้ง Ads รายเพจ (ค่าแอด + ยอดทัก) และ Ads แยกสินค้า • วันเดิมถูกแทนด้วยตัวเลขล่าสุด ไม่บวกซ้ำ • ยอดใน Ads Manager ยังขยับหลังจบวัน แนะนำนำเข้าย้อนหลัง 3 วันทุกเช้า</p>
+<input type="file" id="metaAdsFile" accept=".csv,text/csv" onchange="metaAdsLoad(this)">
+<div id="metaAdsMessage" role="status" style="margin:12px 0;white-space:pre-wrap"></div><div id="metaAdsFix"></div><div id="metaAdsPreview" class="heat-scroll"></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn primary" id="metaAdsSave" onclick="metaAdsSave()" disabled="">บันทึกทั้งรายเพจและแยกสินค้า</button></div>
+<p class="card-sub">บันทึกในเบราว์เซอร์นี้ก่อน — กด "บันทึกลง Database" เพื่อให้ทุกคนเห็น</p></details>
+<details id="adsInputCard" style="margin:16px 0;padding:16px;border:1px solid var(--border);border-radius:16px;background:var(--surface-1)">
+<summary style="cursor:pointer;font-weight:700">นำเข้ารายงานต้นทุน Ads จาก LINE</summary>
+<p class="card-sub">วางรายงานได้หลายวัน • วันที่ 69 = พ.ศ. 2569 • เพจและวันเดิมจะถูกแทนที่ ไม่บวกซ้ำ</p>
+<label for="adsText">ข้อความรายงานประจำวัน</label>
+<textarea id="adsText" rows="8" style="width:100%;margin:10px 0;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-primary);font:inherit" placeholder="รายงานต้นทุน Ads รายวัน
+📆 วันที่ : 16/09/69
+*เพจ Hylme*
+💰 ใช้จ่าย : ฿17,260.07"></textarea>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="adsPreview()">ตรวจสอบรายงาน</button><button class="btn primary" id="adsSave" onclick="adsSave()" disabled="">บันทึกต้นทุน</button><button class="btn" onclick="adsExport()">ดาวน์โหลดรายงานต้นทุนสำรอง</button></div>
+<div id="adsMessage" role="status" style="margin:12px 0;white-space:pre-wrap"></div><div id="adsPreview" class="heat-scroll"></div>
+<p class="card-sub">ข้อมูลบันทึกในเบราว์เซอร์นี้ หากย้ายเครื่องให้ใช้รายงานสำรองวางนำเข้า หรือดาวน์โหลดเว็บแบบฝังข้อมูลจากเมนูเดิม</p>
+<details><summary>รายการต้นทุนที่บันทึกแล้ว</summary><div id="adsHistory" class="heat-scroll"></div></details></details>
+<details id="prodAdsInputCard" style="margin:16px 0;padding:16px;border:1px solid var(--border);border-radius:16px;background:var(--surface-1)">
+<summary style="cursor:pointer;font-weight:700">นำเข้า Ads Spend แยกสินค้า จาก Google Sheet</summary>
+<p class="card-sub">คัดลอกตาราง Spend Ads (ใช้จริง) ทั้งชุดพร้อมหัวตาราง (Daily Oils | Mag 30 | Gluta | …) มาวางได้เลย • 1 แถว = 1 วัน • วันและสินค้าเดิมจะถูกแทนที่ ไม่บวกซ้ำ • แถวที่ไม่ใช่ Spend รายสินค้า (เช่นบล็อกยอดทัก/ออเดอร์ของเพจ) จะถูกข้าม</p>
+<label for="prodAdsText">ตาราง Spend Ads รายสินค้า</label>
+<textarea id="prodAdsText" rows="8" style="width:100%;margin:10px 0;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-primary);font:inherit" placeholder="	Daily Oils	Mag 30	Gluta	EVOO(ข)	GABA	Mag 60	Fiber	EVOO(ซ)
+01/09/2026	฿8,418.33	฿4,536.16	฿1,185.69	฿7,613.61	฿0.00	฿0.00	฿0.00	฿0.00"></textarea>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="prodAdsPreview()">ตรวจสอบตาราง</button><button class="btn primary" id="prodAdsSave" onclick="prodAdsSave()" disabled="">บันทึก Ads แยกสินค้า</button></div>
+<div id="prodAdsMessage" role="status" style="margin:12px 0;white-space:pre-wrap"></div><div id="prodAdsPreview" class="heat-scroll"></div>
+<p class="card-sub">ข้อมูลบันทึกในเบราว์เซอร์นี้ ถ้าจะให้ทุกคนเห็นให้ดาวน์โหลดเว็บแบบฝังข้อมูลจากเมนูเดิม</p>
+<details><summary>Ads แยกสินค้าที่บันทึกแล้ว</summary><div id="prodAdsHistory" class="heat-scroll"></div></details></details>
 
-    <div class="top-actions" id="backendActions" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
-      <button class="btn" id="btnAddFile">+ เพิ่มไฟล์ (Pancake / ReadyPlanet)</button>
-      <button class="btn" id="btnAddChat" title="ไฟล์ pages_statistics_page_*.xlsx จาก Pancake &gt; สถิติ &gt; สถิติหน้า — ใช้คำนวณ Conversion Rate (ปิดการขาย แอดมิน ÷ แชทใหม่)">+ เพิ่มไฟล์สถิติหน้า Pancake (Conversion)</button>
-      <button class="btn" id="btnAddOld">+ ไฟล์เก่า (Google Sheet)</button>
-      <button class="btn" id="btnAddMkp" title="นำเข้าเฉพาะยอด Shopee / Tiktok / Lazada จากไฟล์ export ของ MyCloud — ใช้ชีต outbound-orders-expand จะได้จำนวนชิ้นต่อ SKU ด้วย (ชีต outbound-orders แบบเดิมได้เฉพาะยอด) — ออเดอร์ที่มีอยู่แล้วจะถูกข้ามอัตโนมัติ">+ ยอด Marketplace (ไฟล์ MC)</button>
-      <button class="btn" id="btnPublish" title="ส่งเฉพาะข้อมูลขึ้น GitHub (data.json) โดยไม่ต้องสร้าง/อัปโหลดไฟล์เว็บใหม่">⬆ ส่งข้อมูลขึ้น GitHub</button>
-      <button class="btn" id="btnGhSetup" title="ตั้งค่า repo / branch / token ของ GitHub (เก็บในเบราว์เซอร์เครื่องนี้เท่านั้น)">⚙ ตั้งค่า GitHub</button>
-      <button class="btn" id="btnBake" title="สร้างไฟล์ index.html ที่มีข้อมูลชุดนี้ฝังอยู่ในตัว สำหรับอัปขึ้น Netlify ให้ทีมเปิดดูได้โดยไม่ต้องอัปโหลด (ข้อมูลลูกค้าจะฝังในไฟล์)">สร้างไฟล์เว็บ (ฝังข้อมูล)</button>
-      <button class="btn" id="btnScanCancelBackend" title="อ่านไฟล์ export จาก MyCloud เพื่อหาออเดอร์ที่ถูกยกเลิก/ตีกลับ/คืนของ แล้วหักออกจากยอดในแดชบอร์ด (ไม่นำเข้าออเดอร์ใหม่)">🚫 ตรวจออเดอร์ยกเลิก</button>
-      <button class="btn" id="btnViewerPw" title="ตั้ง / เปลี่ยนรหัสที่พนักงานใช้เข้าแดชบอร์ด (เห็นยอดขาย แต่ชื่อ/เบอร์ลูกค้าถูกปิด)" hidden>🔑 ตั้งรหัสพนักงาน</button>
-      <button class="btn" id="btnReset">เริ่มใหม่</button>
-    </div>
-    <!-- การ์ด "ออเดอร์ที่ถูกยกเลิก" ถูกย้ายมาวางตรงนี้ตอนโหลดหน้า (ดู setupBackendPanel) -->
-    <!-- ตรวจส่งเกิน / ส่งขาด: ไฟล์ MyCloud (outbound-orders-expand) เทียบกับออเดอร์ในแดชบอร์ด — 6 พ.ย. 69 -->
-    <section class="card" id="scCard" style="margin-bottom:14px;">
-      <div class="card-head"><div><h3>📦 ตรวจส่งเกิน / ส่งขาด (MyCloud)</h3>
-        <div class="card-sub">อัปไฟล์ export ออเดอร์จาก MyCloud ย้อนหลัง ~30 วัน ทุกวัน → เทียบทีละออเดอร์ ทีละ SKU กับที่ลูกค้าสั่ง (รวมของแถม) · ยังไม่ส่งเกิน 2 วัน / ยกเลิกแล้วยังส่ง / ส่งซ้ำ / ใบแทน</div></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" id="scUpload">⬆ อัปไฟล์ MyCloud</button><button class="btn" id="scExport" hidden>⬇ Export รายการที่ต้องตรวจ</button><input type="file" id="scFile" accept=".xlsx,.xls" hidden></div></div>
-      <div id="scBody" class="cxl-muted">ยังไม่ได้อัปไฟล์ — ใช้ไฟล์ "excel-order-list-expand-report-…xlsx" (ชีต outbound-orders-expand)</div>
-    </section>
-    <!-- Excel imports create a review queue; review CSV imports apply explicit decisions. -->
+
+
+    <div class="premium-section-head bk-sec"><span class="ps-num">04</span><div class="ps-copy"><div class="ps-title">ออเดอร์</div><div class="ps-sub">ค้นหาและยกเลิกออเดอร์</div></div></div>
     <section class="card cxl-card" id="cxlCard" style="margin-bottom:14px;">
       <div class="card-head"><div><h3>🧾 ค้นหาและยกเลิกออเดอร์</h3>
         <div class="card-sub">ค้นหาชื่อ เบอร์โทร หรือเลขออเดอร์ → ใส่เหตุผล / ออเดอร์ทดแทน → กดยกเลิกได้เลย</div></div></div>
@@ -4410,7 +4275,170 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
       </details>
     </section>
     <div id="cancelSlot"></div>
-    <div id="segBox" style="background:var(--surface-2);border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin-bottom:14px;">
+    <div class="premium-section-head bk-sec"><span class="ps-num">05</span><div class="ps-copy"><div class="ps-title">นำเข้าไฟล์ &amp; ตั้งค่า</div><div class="ps-sub">เพิ่มไฟล์ • ตั้งรหัส • ที่มาของข้อมูล</div></div></div>
+    <div class="top-actions" id="backendActions" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
+      <button class="btn" id="btnAddFile">+ เพิ่มไฟล์ (Pancake / ReadyPlanet)</button>
+      <button class="btn" id="btnAddChat" title="ไฟล์ pages_statistics_page_*.xlsx จาก Pancake &gt; สถิติ &gt; สถิติหน้า — ใช้คำนวณ Conversion Rate (ปิดการขาย แอดมิน ÷ แชทใหม่)">+ เพิ่มไฟล์สถิติหน้า Pancake (Conversion)</button>
+      <button class="btn" id="btnAddOld">+ ไฟล์เก่า (Google Sheet)</button>
+      <button class="btn" id="btnAddMkp" title="นำเข้าเฉพาะยอด Shopee / Tiktok / Lazada จากไฟล์ export ของ MyCloud — ใช้ชีต outbound-orders-expand จะได้จำนวนชิ้นต่อ SKU ด้วย (ชีต outbound-orders แบบเดิมได้เฉพาะยอด) — ออเดอร์ที่มีอยู่แล้วจะถูกข้ามอัตโนมัติ">+ ยอด Marketplace (ไฟล์ MC)</button>
+      <button class="btn" id="btnPublish" title="ส่งเฉพาะข้อมูลขึ้น GitHub (data.json) โดยไม่ต้องสร้าง/อัปโหลดไฟล์เว็บใหม่">⬆ ส่งข้อมูลขึ้น GitHub</button>
+      <button class="btn" id="btnGhSetup" title="ตั้งค่า repo / branch / token ของ GitHub (เก็บในเบราว์เซอร์เครื่องนี้เท่านั้น)">⚙ ตั้งค่า GitHub</button>
+      <button class="btn" id="btnBake" title="สร้างไฟล์ index.html ที่มีข้อมูลชุดนี้ฝังอยู่ในตัว สำหรับอัปขึ้น Netlify ให้ทีมเปิดดูได้โดยไม่ต้องอัปโหลด (ข้อมูลลูกค้าจะฝังในไฟล์)">สร้างไฟล์เว็บ (ฝังข้อมูล)</button>
+      <button class="btn" id="btnScanCancelBackend" title="อ่านไฟล์ export จาก MyCloud เพื่อหาออเดอร์ที่ถูกยกเลิก/ตีกลับ/คืนของ แล้วหักออกจากยอดในแดชบอร์ด (ไม่นำเข้าออเดอร์ใหม่)">🚫 ตรวจออเดอร์ยกเลิก</button>
+      <button class="btn" id="btnViewerPw" title="ตั้ง / เปลี่ยนรหัสที่พนักงานใช้เข้าแดชบอร์ด (เห็นยอดขาย แต่ชื่อ/เบอร์ลูกค้าถูกปิด)" hidden>🔑 ตั้งรหัสพนักงาน</button>
+      <button class="btn" id="btnReset">เริ่มใหม่</button>
+    </div>
+    <div id="targetBox" style="margin-bottom:14px;">
+      <input type="file" id="chatFileInput" accept=".xls,.xlsx,.json" multiple="" style="display:none;">
+      <input type="file" id="mkpFileInput" accept=".xls,.xlsx" multiple="" style="display:none;">
+      <div id="mkpNote" style="font-size:11.5px;color:var(--text-muted);line-height:1.7;"></div>
+    </div>
+    <div id="metaBox" style="background:var(--surface-2);border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin-bottom:14px;">
+      <div style="font-size:13.5px;font-weight:700;margin-bottom:2px;">📄 ที่มาของข้อมูล &amp; วิธีคำนวณ</div>
+      <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px;">กติกาการนับที่ใช้ทั่วทั้งแดชบอร์ด</div>
+      <footer id="dashFooter" style="margin-top:0;border-top:none;padding-top:0;"></footer>
+    </div>
+    <div class="premium-section-head bk-sec"><span class="ps-num">06</span><div class="ps-copy"><div class="ps-title">เครื่องมืออื่น</div><div class="ps-sub">พับไว้ — กดหัวการ์ดเพื่อเปิด</div></div></div>
+    <details class="card fold-card" data-fold="orderEdit">
+      <summary class="fold-sum"><h3>แก้ไขออเดอร์</h3><span class="fold-hint">วิธีชำระเงิน / วันที่นับยอด / ยอดเงิน / จำนวน / เบอร์ลูกค้า</span></summary>
+      <div class="fold-inner" id="orderEditCard"></div>
+    </details>
+    <details class="card fold-card" data-fold="custLink">
+      <summary class="fold-sum"><h3>ลูกค้าคนเดียวที่ใช้หลายเบอร์</h3><span class="fold-hint">รวมหลายเบอร์ให้นับเป็นลูกค้าคนเดียว</span></summary>
+      <div class="fold-inner" id="custLinkCard"></div>
+    </details>
+    <!-- ==================== สรุปยอดขายส่งทีม (ก๊อปวางในไลน์ได้เลย) ==================== -->
+    <details class="card fold-card" data-fold="report" id="reportCard">
+      <summary class="fold-sum"><h3>สรุปยอดขายส่งทีม</h3><span class="fold-hint">ข้อความสรุปยอด คัดลอกไปวางในไลน์</span></summary>
+      <div class="card-head">
+        <div><div class="card-sub" id="rpSub"></div></div>
+        <button class="btn primary" id="btnRpCopy">📋 คัดลอกข้อความ</button>
+      </div>
+      <div id="rpWarn"></div>
+      <div class="rp-controls">
+        <label class="rp-field">Focus Set (บาท)
+          <input type="number" id="rpFocusSet" min="0" step="1" placeholder="1290">
+        </label>
+        <span class="rp-copied" id="rpCopied" style="display:none;">คัดลอกแล้ว ✓</span>
+      </div>
+      <div class="rp-out" id="rpOut"></div>
+      <div class="rp-note" id="rpNote"></div>
+    </details>
+    <!-- ซ่อนไว้ (เจ้าของ 10 ธ.ค. 69): ยังอยู่ในหน้าเพื่อไม่ให้โค้ดที่อ้างถึงพัง — เอากลับได้โดยลบ class "retired" -->
+    <div class="card retired" style="margin-bottom:14px;" id="customerMasterCard">
+      <div class="card-head">
+        <div><h3>Customer Master — ฐานลูกค้า &amp; ซื้อซ้ำ</h3>
+        <div class="card-sub">รวมออเดอร์ทั้งหมดเป็น <b>1 ลูกค้า = 1 แถว</b> โดย GoSell ใช้ <b>หมายเลขลูกค้า</b> เป็น Customer ID หลัก และข้อมูลเดิมใช้เบอร์โทรเป็นตัวสำรอง เพื่อดู First Order / Last Order / จำนวนครั้งซื้อ / ยอดสะสม / สินค้าที่ซื้อ / รอบซื้อซ้ำ และ Lifecycle ของลูกค้า</div></div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">
+        <select id="cmStage" style="padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-primary);font-family:var(--font);font-size:12.5px;">
+          <option value="all">Lifecycle: ทั้งหมด</option>
+          <option value="Starter">Starter — ซื้อ 1 ครั้ง</option>
+          <option value="Balance">Balance — ซื้อ 2–3 ครั้ง</option>
+          <option value="Loyal">Loyal — ซื้อ 4+ ครั้ง</option>
+          <option value="Due">Due to Reorder — ใกล้รอบซื้อ</option>
+          <option value="At Risk">At Risk — เลยรอบซื้อ</option>
+          <option value="Lapsed">Lapsed — หายไปนาน</option>
+        </select>
+        <select id="cmSort" style="padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-primary);font-family:var(--font);font-size:12.5px;">
+          <option value="last">เรียง: ซื้อครั้งล่าสุด</option>
+          <option value="amount">เรียง: ยอดสะสมสูงสุด</option>
+          <option value="orders">เรียง: จำนวนออเดอร์สูงสุด</option>
+          <option value="days">เรียง: ห่างจากการซื้อนานสุด</option>
+        </select>
+        <input id="cmSearch" type="search" placeholder="ค้นหา Customer ID / ชื่อ / เบอร์โทร / สินค้า" style="min-width:260px;padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-primary);font-family:var(--font);font-size:12.5px;">
+      </div>
+      <div id="cmSummary" style="font-size:13px;color:var(--text-secondary);margin-bottom:14px;line-height:1.9;"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn primary" id="btnExportCustomerMaster">ดาวน์โหลด Customer Master (.xlsx)</button>
+        <button class="table-toggle" id="btnCmPreview">ดูฐานลูกค้า</button>
+      </div>
+      <div id="cmPreviewWrap" style="display:none;margin-top:14px;"></div>
+    </div>
+    <div class="card retired" style="margin-bottom:14px;" id="contactCard">
+      <div class="card-head">
+        <div><h3>Export ข้อมูลลูกค้า (Contact Template)</h3>
+        <div class="card-sub">กรอกข้อมูลลูกค้าลงไฟล์ <b>contact.xlsx</b> ให้อัตโนมัติ พร้อม import เข้าระบบ CRM ได้เลย — รวมลูกค้าที่เบอร์โทรเดียวกันเป็น 1 แถว แล้วนับจำนวนออเดอร์/ยอดซื้อสะสมให้ (ใช้ตัวกรองทีม/ผู้ดูแลด้านบนด้วย)<br>
+        <b>owner</b> = <code>Thanyanat Noipuk</code> ทุกแถว • <b>created_by</b> = ผู้ดูแลจริงของออเดอร์แรก (kanpriyanaka Noon / Jiruschode Hylme / Thanyanat Noipuk / Chitanuch Chitranondh — ชื่ออื่นเช่น TRADER คงเดิม) • <b>source</b> ตัดคำว่า “Facebook” นำหน้าออก</div></div>
+      </div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
+        <select id="ctScope" style="padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-primary);font-family:var(--font);font-size:12.5px;">
+          <option value="month">ช่วง: ทั้งเดือนของช่วงที่เลือกอยู่</option>
+          <option value="period">ช่วง: ตามที่เลือกอยู่บนแดชบอร์ด</option>
+          <option value="all">ช่วง: ทั้งหมดที่อัปโหลด</option>
+        </select>
+        <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-secondary);cursor:pointer;font-weight:600;">
+          <input type="checkbox" id="ctDropMasked" style="width:15px;height:15px;accent-color:var(--series-1);cursor:pointer;">
+          ตัดลูกค้าที่ข้อมูลถูกปิดบังออก (ชื่อมี * เช่น ช******ม)
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-secondary);cursor:pointer;font-weight:600;">
+          <input type="checkbox" id="ctNeedPhone" style="width:15px;height:15px;accent-color:var(--series-1);cursor:pointer;">
+          เฉพาะรายที่มีเบอร์โทรที่ใช้ได้
+        </label>
+      </div>
+      <div id="ctSummary" style="font-size:13px; color:var(--text-secondary); margin-bottom:14px; line-height:1.9;"></div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn primary" id="btnExportContact">ดาวน์โหลด Excel (Contact Template)</button>
+        <button class="table-toggle" id="btnCtPreview">ดูรายการที่จะ export</button>
+      </div>
+      <div id="ctPreviewWrap" style="display:none; margin-top:14px;"></div>
+
+      <div style="margin-top:20px; padding-top:16px; border-top:1px solid var(--border);">
+        <h3 style="margin:0 0 5px; font-size:15px;">ชีตโทรติดตามลูกค้า (Call Sheet)</h3>
+        <div class="card-sub" style="margin-bottom:13px;">
+          Export รายชื่อออกมาเป็นเลย์เอาต์ชีตโทร <b>24 คอลัมน์</b> — เติมให้แค่
+          <b>ชื่อลูกค้า / เบอร์โทร / สินค้าที่คุย / วันที่สั่ง</b>
+          — ชื่อสินค้าใช้แบบสั้น <code>Daily Oils</code> / <code>Magnesium</code> / <code>Gluta</code> / <code>Olive Oils</code> ให้ตรงกับ dropdown ในชีต
+          (วันที่สั่ง = ออเดอร์ล่าสุด) — ช่องที่เหลือเว้นว่างไว้ให้ทีมกรอกตอนโทร<br>
+          ใช้ตัวกรองช่วง / ทีม / ผู้ดูแล และเช็กบ็อกซ์ด้านบนร่วมกัน<br>
+          <b>หมายเหตุ:</b> รูปแบบ <code>วว-ดด</code> จะโดน Google Sheets แปลงเป็นวันที่เอง (12-08 → 8 Dec) เพราะเลขหน้า ≤ 12 — ถ้าอยากได้หน้าตาแบบนั้นจริง ๆ ให้ตั้งคอลัมน์เป็น <b>รูปแบบ › ตัวเลข › ข้อความธรรมดา</b> ก่อน paste
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
+          <select id="clRowMode" style="padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-primary);font-family:var(--font);font-size:12.5px;">
+            <option value="customer">1 แถว = ลูกค้า 1 ราย (รวมทุกออเดอร์)</option>
+            <option value="lead">1 แถว = 1 ออเดอร์ (lead)</option>
+          </select>
+          <select id="clFmt" style="padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-primary);font-family:var(--font);font-size:12.5px;">
+            <option value="csv">ไฟล์ CSV (paste เข้า Google Sheets)</option>
+            <option value="xlsx">ไฟล์ Excel (.xlsx)</option>
+          </select>
+          <select id="clProdMode" style="padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-primary);font-family:var(--font);font-size:12.5px;" title="ถ้าชีตมี dropdown ของสินค้า ให้เลือกแบบ 'สินค้าหลักอย่างเดียว' ค่าจะตรงตัวเลือกเสมอ">
+            <option value="main">สินค้าที่คุย: สินค้าหลักอย่างเดียว (ตรง dropdown)</option>
+            <option value="all">สินค้าที่คุย: ทุกชิ้นที่เคยซื้อ (คั่นด้วย , )</option>
+          </select>
+          <select id="clDateFmt" style="padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-primary);font-family:var(--font);font-size:12.5px;" title="Google Sheets จะแปลง 12-08 เป็นวันที่ (8 Dec) โดยอัตโนมัติ — เลือกรูปแบบที่ไม่โดนแปลง">
+            <option value="iso">วันที่สั่ง: 2026-08-12 (เป็นวันที่จริง เรียง/คำนวณได้)</option>
+            <option value="thai">วันที่สั่ง: 12 ส.ค. (ข้อความ ไม่ถูกแปลง)</option>
+            <option value="dm">วันที่สั่ง: 12-08 (แบบชีตเดิม — Sheets อาจแปลงเป็นวันที่)</option>
+          </select>
+          <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-secondary);cursor:pointer;font-weight:600;">
+            <input type="checkbox" id="clDash" checked="" style="width:15px;height:15px;accent-color:var(--series-1);cursor:pointer;">
+            ใส่ขีดในเบอร์ 08X-XXX-XXXX (กันเลข 0 หน้าหายตอน paste)
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-secondary);cursor:pointer;font-weight:600;">
+            <input type="checkbox" id="clNoHead" style="width:15px;height:15px;accent-color:var(--series-1);cursor:pointer;">
+            ไม่ใส่หัวคอลัมน์ (paste ต่อท้ายชีตเดิม)
+          </label>
+        </div>
+        <div id="clSummary" style="font-size:13px; color:var(--text-secondary); margin-bottom:13px; line-height:1.9;"></div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn primary" id="btnExportCallsheet">Export Lead → ชีตโทร</button>
+          <button class="table-toggle" id="btnClPreview">ดูตัวอย่าง 20 แถวแรก</button>
+        </div>
+        <div id="clPreviewWrap" style="display:none; margin-top:14px;"></div>
+      </div>
+    </div>
+
+    <!-- การ์ด "ออเดอร์ที่ถูกยกเลิก" ถูกย้ายมาวางตรงนี้ตอนโหลดหน้า (ดู setupBackendPanel) -->
+    <!-- ตรวจส่งเกิน / ส่งขาด: ไฟล์ MyCloud (outbound-orders-expand) เทียบกับออเดอร์ในแดชบอร์ด — 6 พ.ย. 69 -->
+    <section class="card retired" id="scCard" style="margin-bottom:14px;">
+      <div class="card-head"><div><h3>📦 ตรวจส่งเกิน / ส่งขาด (MyCloud)</h3>
+        <div class="card-sub">อัปไฟล์ export ออเดอร์จาก MyCloud ย้อนหลัง ~30 วัน ทุกวัน → เทียบทีละออเดอร์ ทีละ SKU กับที่ลูกค้าสั่ง (รวมของแถม) · ยังไม่ส่งเกิน 2 วัน / ยกเลิกแล้วยังส่ง / ส่งซ้ำ / ใบแทน</div></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" id="scUpload">⬆ อัปไฟล์ MyCloud</button><button class="btn" id="scExport" hidden>⬇ Export รายการที่ต้องตรวจ</button><input type="file" id="scFile" accept=".xlsx,.xls" hidden></div></div>
+      <div id="scBody" class="cxl-muted">ยังไม่ได้อัปไฟล์ — ใช้ไฟล์ "excel-order-list-expand-report-…xlsx" (ชีต outbound-orders-expand)</div>
+    </section>
+    <!-- Excel imports create a review queue; review CSV imports apply explicit decisions. -->
+    <div class="retired" id="segBox" style="background:var(--surface-2);border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin-bottom:14px;">
       <div style="font-size:13.5px;font-weight:700;margin-bottom:4px;">⬇ Export ข้อมูลดิบสำหรับ Segmentation</div>
       <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px;line-height:1.65;">ได้ไฟล์ Excel 5 ชีต — <b>customers</b> (Feature Table + RFM + gluta_segment พร้อมใช้), <b>segment_summary</b> (สรุปจำนวนต่อกลุ่ม), <b>orders</b>, <b>order_items</b> และ <b>dictionary</b></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
@@ -4430,7 +4458,7 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
       </label>
       <div id="segNote" style="font-size:11.5px;color:var(--text-muted);margin-top:10px;line-height:1.6;"></div>
     </div>
-    <div id="dlBox" style="background:var(--surface-2);border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin-bottom:14px;">
+    <div class="retired" id="dlBox" style="background:var(--surface-2);border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin-bottom:14px;">
       <div style="font-size:13.5px;font-weight:700;margin-bottom:4px;">⬇ ดาวน์โหลดข้อมูลที่นำเข้ามา (Import) <span style="font-weight:600;color:var(--text-muted);font-size:12px;">— ค้นหา / ลบไฟล์ได้ที่นี่</span></div>
       <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px;line-height:1.65;">
         ระบบเก็บ <b>แถวข้อมูลที่อ่านได้</b> ไม่ได้เก็บไฟล์ต้นฉบับไว้ ไฟล์ที่ได้จึงเป็นการสร้างใหม่จากข้อมูลเดิม — เนื้อข้อมูลตรงกันทุกแถว แต่หน้าตาไฟล์อาจไม่เหมือนต้นฉบับ 100%<br>
@@ -4443,18 +4471,16 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
       <div id="dlFileList" style="font-size:12.5px;"></div>
       <div style="font-size:11px;color:var(--text-muted);margin-top:8px;line-height:1.6;">ปุ่ม Excel จะกดไม่ได้กับไฟล์สถิติ/รายงานแชท เพราะโครงสร้างไม่ใช่ตารางออเดอร์ — ใช้ JSON แทนได้ • ปุ่ม <b>✕ ลบ</b> จะเอาไฟล์นั้นออกจากแดชบอร์ดแล้วคำนวณยอดใหม่ทันที (ถามยืนยันก่อนเสมอ)</div>
     </div>
-    <div id="targetBox" style="background:var(--surface-2);border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin-bottom:14px;">
-      <input type="file" id="chatFileInput" accept=".xls,.xlsx,.json" multiple="" style="display:none;">
-      <input type="file" id="mkpFileInput" accept=".xls,.xlsx" multiple="" style="display:none;">
-      <div id="mkpNote" style="font-size:11.5px;color:var(--text-muted);line-height:1.7;"></div>
-    </div>
-    <div id="metaBox" style="background:var(--surface-2);border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin-bottom:14px;">
-      <div style="font-size:13.5px;font-weight:700;margin-bottom:2px;">📄 ที่มาของข้อมูล &amp; วิธีคำนวณ</div>
-      <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px;">กติกาการนับที่ใช้ทั่วทั้งแดชบอร์ด (รายชื่อไฟล์ย้ายไปอยู่ในกล่อง Import ด้านบนแล้ว)</div>
-      <footer id="dashFooter" style="margin-top:0;border-top:none;padding-top:0;"></footer>
-    </div>
     <div id="backendSlot"></div>
   </div>
+    <script>
+    /* หลังบ้าน (เจ้าของ 10 ธ.ค. 69): จำว่าการ์ดที่พับเปิดอยู่ไหม — แบบเดียวกับหน้ายอดขาย */
+    Array.prototype.forEach.call(document.querySelectorAll('#backendBody details.fold-card[data-fold]'), function(d){
+      var k = 'hylme.fold.' + d.getAttribute('data-fold');
+      try { if(localStorage.getItem(k) === '1') d.open = true; } catch(e){}
+      d.addEventListener('toggle', function(){ try { localStorage.setItem(k, d.open ? '1' : '0'); } catch(e){} });
+    });
+    </script>
 
 </div><!-- /.wrap -->
 </div><!-- /.app-shell -->
@@ -4958,7 +4984,9 @@ let tsShowCount = 10;          // จำนวนแถวที่แสดง�
 let tsAllTimeShowCount = 10;   // แถวอันดับสะสม แยกจากเดือนที่เลือก
 let tsExpanded = new Set();    // index ของแถวที่ถูกกดเปิดดูสินค้าที่ซื้อ (คงสถานะไว้ตอน re-render)
 let mcExcludedReps = new Set(); // ผู้ดูแลที่ "ไม่" เลือก export MC (ติ๊กออก) — ว่าง = เลือกทุกคน
-let mcApproval = {};            // override สถานะอนุมัติราย SKU (ว่าง = ใช้กฎเริ่มต้น)
+let mcApproval = {};
+let gosellExcludedReps = new Set(); // ผู้ดูแลที่ไม่ export GoSell (ติ๊กออก)
+let gosellConfirm = {};             // Lead ID -> true/false ที่ติ๊กยืนยันเอง (ไม่มี = ค่าเริ่มต้น)            // override สถานะอนุมัติราย SKU (ว่าง = ใช้กฎเริ่มต้น)
 // ไฟล์ Pancake ที่ export มาโดยไม่มีคอลัมน์ "วันที่ยืนยันคำสั่งซื้อ" (ยอดจะตกวันที่สร้างบิลแทน)
 let pancakeDateWarnings = [];
 // ออเดอร์แจกฟรี (ส่วนลด 100%) ที่เจอตอน import — เก็บไว้แสดงบนแบนเนอร์สรุป
@@ -8947,8 +8975,9 @@ function buildMcRows(leads, products, contactAccountByLead, repeatCtx){
    ไฟล์หัวตาราง 33 ช่องแบบ export ออเดอร์ของ Pancake (ตัวอย่างจากทีม: HYLME_GoSell_08Dec_Olive_Fulfill.xlsx)
    - GoSell ส่งเฉพาะสินค้าใน GOSELL_PRODUCTS (ตอนนี้ Olive Oil) — ออเดอร์ที่มีสินค้าอื่นปน ใส่เฉพาะบรรทัดของ GoSell
      ส่วนที่เหลือส่งจากคลังอื่น (หมายเหตุบอกไว้ + ขึ้นในรายการต้องตรวจ) · ออเดอร์ที่ไม่มีสินค้าของ GoSell ไม่อยู่ในไฟล์
-   - ออเดอร์ที่การ์ด MC ตั้ง "จอง" (นัดวันส่ง / ลูกค้าสั่งซ้ำ / สินค้ายังไม่ติ๊กอนุมัติ) ยังใส่ไฟล์ แต่หมายเหตุภายใน
-     ขึ้นต้นด้วย "⛔ จอง — ยังไม่ส่ง" และสถานะเป็น GOSELL_HOLD_STATUS
+   - ติ๊กยืนยันได้ทีละออเดอร์ (10 ธ.ค. 69): ยืนยัน = สถานะ "ยืนยันแล้ว" (คลังส่งเลย) · ไม่ยืนยัน = GOSELL_HOLD_STATUS + หมายเหตุ
+     ขึ้นต้น "⛔ ยังไม่ยืนยัน" · ค่าเริ่มต้น: ไม่ยืนยันเมื่อเข้ากฎจองของการ์ด MC (นัดวันส่ง / ลูกค้าสั่งซ้ำ / สินค้ายังไม่อนุมัติ)
+   - นัดวันส่ง -> ช่อง "บันทึกการจัดส่ง" = "จัดส่งวันที่ d/m/yyyy" ให้คลังเห็นวันส่ง
    - ราคาต่อหน่วย = ราคาป้ายของ Pancake, ส่วนลด = ส่วนลดของบิล, COD = ยอดเก็บปลายทางของ Pancake (โอน = 0)
      ใส่ส่วนลดกับ COD ไว้ที่บรรทัดแรกของออเดอร์เท่านั้น (บรรทัดต่อไปเป็น 0 กันนับซ้ำ)                         */
 const GOSELL_HEADERS = ['ลำดับตัวเลข','รหัสคำสั่งซื้อ','เลขพัสดุ','สถานะ','ลูกค้า','หมายเลขโทรศัพท์','ชื่อผู้รับ','ที่อยู่','ตำบล/แขวง','อำเภอ/เขต','จังหวัด','แหล่งที่มาของคำสั่งซื้อ','สินค้า','รหัสสินค้า','รหัสรุ่น','จำนวน','น้ำหนัก','ราคาต่อหน่วย','ส่วนลด','บันทึกการจัดส่ง','หมายเหตุภายใน','คลังสินค้า','รหัสปรับแต่งการสั่งซื้อ','ชำระล่วงหน้า','โอนเงิน','เงินสด','เปลี่ยนด้วยบัตร','ประเทศ','Sync snappy','ค่าขนส่งเก็บจากลูกค้า','ค่าธรรมเนียม','COD','พนง.จัดการสินค้า'];
@@ -8958,8 +8987,8 @@ const GOSELL_PRODUCTS = { 'HM-OL-01': 'Hylme Organic Extra Virgin Olive Oil' }; 
 // (2 เพจที่เห็นในไฟล์ตัวอย่างของทีม) · เพจที่ไม่อยู่ในรายการใส่แค่ชื่อ
 const GOSELL_PAGE_IDS = { 'Hylme': '100379779472465', 'Hylme ครบจบเรื่องไขมัน': '516356078238016' };
 const GOSELL_STATUS = 'ยืนยันแล้ว';
-const GOSELL_HOLD_STATUS = 'ยืนยันแล้ว';   // ถ้า GoSell รับสถานะ "จอง" ได้ เปลี่ยนค่านี้ที่เดียว
-const GOSELL_HOLD_MARK = '⛔ จอง — ยังไม่ส่ง';
+const GOSELL_HOLD_STATUS = 'ใหม่';   // ออเดอร์ที่ยังไม่ยืนยัน = สถานะ "ใหม่" ของ Pancake (ยังไม่คอนเฟิร์ม)
+const GOSELL_HOLD_MARK = '⛔ ยังไม่ยืนยัน — ยังไม่ส่ง';
 
 function gosellSource(raw){
   const s = String(raw || '').trim(), m = s.match(/^(.*\S)\s*\/\s*(.+)$/);
@@ -8986,12 +9015,13 @@ function gosellAddrParts(addr, province){
   return z && z.sub && z.district ? { sub: z.sub, dist: z.district } : null;
 }
 
-// -> { rows:[{ seq, orderNo, first, hold, ... }], skipped, flagged, nHold, nSplit, units }
-function buildGoSellRows(leads, products, contactAccountByLead, repeatCtx, today){
+// confirmOf(leadId) -> true / false ที่ผู้ใช้ติ๊ก | undefined = ค่าเริ่มต้น
+// -> { rows:[{ seq, orderNo, first, hold, confirmed, ... }], skipped, flagged, nHold (= ไม่ยืนยัน), nSched, nSplit, units, orders }
+function buildGoSellRows(leads, products, contactAccountByLead, repeatCtx, today, confirmOf){
   const byLead = {};
   products.forEach(p => { (byLead[p['Lead ID']] = byLead[p['Lead ID']] || []).push(p); });
   const rows = [], skipped = [], flagged = [];
-  let seq = 0, nHold = 0, nSplit = 0, units = 0;
+  let seq = 0, nHold = 0, nSched = 0, nSplit = 0, units = 0;
   leads.forEach(lead => {
     const leadId = lead['Lead ID'];
     if(isMarketplaceOrder(lead)) return;                       // Shopee/TikTok/MyCloud ส่งเองผ่านแพลตฟอร์ม
@@ -9021,6 +9051,9 @@ function buildGoSellRows(leads, products, contactAccountByLead, repeatCtx, today
     if(rep && rep.hold) why.push('ลูกค้าสั่งซ้ำ (สินค้าเดิม)');
     if(!go.every(isSkuApproved)) why.push('สินค้ายังไม่อนุมัติ (ติ๊กในการ์ด MC)');
     const hold = why.length > 0;
+    const ov = confirmOf ? confirmOf(leadId) : undefined;
+    const confirmed = typeof ov === 'boolean' ? ov : !hold;
+    const shipNote = shipHold && shipHold.label ? 'จัดส่งวันที่ ' + shipHold.label : '';
 
     // ---- ราคา / ส่วนลด / COD ----
     const qtyOf = p => Number(p['Quantity']) || 0;
@@ -9037,7 +9070,7 @@ function buildGoSellRows(leads, products, contactAccountByLead, repeatCtx, today
     const cod = !split ? orderCod : (netAll > 0 ? Math.round(orderCod * netGo / netAll) : orderCod);
 
     const notes = [], check = [];
-    if(hold) notes.push(GOSELL_HOLD_MARK + ': ' + why.join(', '));
+    if(!confirmed) notes.push(GOSELL_HOLD_MARK + (why.length ? ': ' + why.join(', ') : ' (เลือกเอง)'));
     if(rep) notes.push(rep.text);
     if(adminNote) notes.push(adminNote);
     if(split){
@@ -9055,30 +9088,31 @@ function buildGoSellRows(leads, products, contactAccountByLead, repeatCtx, today
     check.filter(t => !t.startsWith('แยกส่ง')).forEach(t => notes.push(t));
 
     seq++;
-    if(hold) nHold++;
+    if(!confirmed) nHold++;
+    if(shipHold) nSched++;
     if(split) nSplit++;
     const orderNo = /^PK-\d+$/.test(leadId) ? Number(leadId.slice(3)) : leadId;
     go.forEach((p, i) => {
       const sku = String(p['Product Code']).trim().toUpperCase();
       units += qtyOf(p);
       rows.push({
-        seq, orderNo, leadId, first: i === 0, hold,
-        status: hold ? GOSELL_HOLD_STATUS : GOSELL_STATUS,
+        seq, orderNo, leadId, first: i === 0, hold, confirmed, why: why.join(', '), shipNote: i === 0 ? shipNote : '',
+        status: confirmed ? GOSELL_STATUS : GOSELL_HOLD_STATUS,
         name, phone, address, sub: ap ? ap.sub : '', dist: ap ? ap.dist : '', province,
         source: gosellSource(lead.__pkSrc), product: GOSELL_PRODUCTS[sku], sku, qty: qtyOf(p),
         unit: unitOf(p), disc: i === 0 ? disc : 0, cod: i === 0 ? cod : 0,
         notes: i === 0 ? notes.join('; ') : '',
       });
     });
-    if(hold || check.length) flagged.push({ leadId, name, hold, notes: notes.join('; ') });
+    if(!confirmed || check.length) flagged.push({ leadId, name, hold: !confirmed, notes: notes.join('; ') });
   });
-  return { rows, skipped, flagged, nHold, nSplit, units, orders: seq };
+  return { rows, skipped, flagged, nHold, nSched, nSplit, units, orders: seq };
 }
 
 // แถวของไฟล์ (เรียงตาม GOSELL_HEADERS)
 function gosellAoa(rows){
   return rows.map(r => [r.seq, r.orderNo, '', r.status, r.name, r.phone, r.name, r.address, r.sub, r.dist, r.province,
-    r.source, r.product, r.sku, r.product, r.qty, '', r.unit, r.disc, '', r.notes, '', '', '', '', '', '', '', '', '', '', r.cod, '']);
+    r.source, r.product, r.sku, r.product, r.qty, '', r.unit, r.disc, r.shipNote, r.notes, '', '', '', '', '', '', '', '', '', '', r.cod, '']);
 }
 /* GOSELL END */
 
@@ -13368,43 +13402,81 @@ function renderMcCard(){
   renderGoSellCard();
 }
 
-/* GOSELL CARD START — การ์ด Export GoSell (ใช้ช่วงวัน + ผู้ดูแล + ติ๊กอนุมัติสินค้า ชุดเดียวกับการ์ด MC) */
+/* GOSELL CARD START — การ์ด Export GoSell: ช่วงวันตามแท็บด้านบน + เลือกผู้ดูแลเอง + ติ๊กยืนยันทีละออเดอร์ */
+function gosellData(){
+  const p = currentPeriod();
+  const leads = p._rawLeads.filter(l => !gosellExcludedReps.has(mcRepKey(l['Current User Name'])));
+  const ids = new Set(leads.map(l => l['Lead ID']));
+  return { leads, products: p._rawProducts.filter(pr => ids.has(pr['Lead ID'])) };
+}
 function gosellBuilt(){
-  const { leads, products } = currentMcData();
-  return buildGoSellRows(leads, products, DATA.contactAccountByLead, mcRepeatCtx(), new Date());
+  const { leads, products } = gosellData();
+  return buildGoSellRows(leads, products, DATA.contactAccountByLead, mcRepeatCtx(), new Date(), id => gosellConfirm[id]);
+}
+function renderGoSellRepFilter(p){
+  const wrap = document.getElementById('gosellRepFilter');
+  const counts = {};
+  p._rawLeads.forEach(l => { const k = mcRepKey(l['Current User Name']); counts[k] = (counts[k] || 0) + 1; });
+  const reps = Object.keys(counts).sort();
+  if(reps.length <= 1){ wrap.innerHTML = ''; return; }
+  wrap.innerHTML = `<div class="rep-filter-head">เลือกผู้ดูแลที่จะ export
+      <button class="table-toggle" id="gsRepAll">เลือกทั้งหมด</button>
+      <button class="table-toggle" id="gsRepNone">ล้าง (ไม่เลือก)</button></div>
+    <div class="rep-check-list">${reps.map(r => `<label class="rep-check"><input type="checkbox" data-gsrep="${r.replace(/"/g, '&quot;')}" ${gosellExcludedReps.has(r) ? '' : 'checked'}> ${r} <span class="n">(${counts[r]})</span></label>`).join('')}</div>`;
+  wrap.querySelectorAll('input[data-gsrep]').forEach(cb => cb.addEventListener('change', () => {
+    if(cb.checked) gosellExcludedReps.delete(cb.dataset.gsrep); else gosellExcludedReps.add(cb.dataset.gsrep);
+    renderGoSellCard();
+  }));
+  document.getElementById('gsRepAll').addEventListener('click', () => { reps.forEach(r => gosellExcludedReps.delete(r)); renderGoSellCard(); });
+  document.getElementById('gsRepNone').addEventListener('click', () => { reps.forEach(r => gosellExcludedReps.add(r)); renderGoSellCard(); });
 }
 function renderGoSellCard(){
   const sum = document.getElementById('gosellSummary');
   if(!sum || !DATA) return;
   const p = currentPeriod();
+  renderGoSellRepFilter(p);
   const b = gosellBuilt();
-  const names = Object.values(GOSELL_PRODUCTS).join(', ');
+  const nOk = b.orders - b.nHold;
   sum.innerHTML = `
-    <div>${p.label} • พร้อม export <b>${fmtNum(b.orders)}</b> ออเดอร์ (${fmtNum(b.units)} ชิ้น) — สินค้าที่ส่งผ่าน GoSell: ${names}</div>
-    <div>จองไว้ <b>${fmtNum(b.nHold)}</b> ออเดอร์ (อยู่ในไฟล์ หมายเหตุขึ้นต้น "${GOSELL_HOLD_MARK}") • แยกส่ง (มีสินค้าอื่นปน) <b>${fmtNum(b.nSplit)}</b> ออเดอร์</div>
-    <div>ไม่ใส่ไฟล์ <b>${fmtNum(b.skipped.length)}</b> ออเดอร์ — ไม่รู้ว่า COD หรือโอน</div>
-    <div style="font-size:11.5px;color:var(--text-muted);">ใช้ตัวเลือกผู้ดูแลและติ๊กอนุมัติสินค้าของการ์ด MC ด้านบน</div>`;
+    <div>${p.label} • ออเดอร์ที่ส่งผ่าน GoSell <b>${fmtNum(b.orders)}</b> ออเดอร์ (${fmtNum(b.units)} ชิ้น) — ${Object.values(GOSELL_PRODUCTS).join(', ')}</div>
+    <div>✅ ยืนยัน (คลังส่งเลย) <b>${fmtNum(nOk)}</b> • ⛔ ยังไม่ยืนยัน <b>${fmtNum(b.nHold)}</b>${b.nSched ? ` (นัดส่งตามวัน <b>${fmtNum(b.nSched)}</b>)` : ''}${b.nSplit ? ` • แยกส่ง (มีสินค้าอื่นปน) <b>${fmtNum(b.nSplit)}</b>` : ''}${b.skipped.length ? ` • ไม่ใส่ไฟล์ <b>${fmtNum(b.skipped.length)}</b> (ไม่รู้ว่า COD หรือโอน)` : ''}</div>`;
   const btn = document.getElementById('btnExportGoSell');
   btn.disabled = b.orders === 0;
   btn.style.opacity = b.orders === 0 ? .5 : 1;
 
-  const prevRows = b.rows.map(r => `<tr${r.first ? '' : ' style="color:var(--text-secondary);"'}>
+  const prevRows = b.rows.map(r => {
+    const tick = r.first
+      ? `<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap;"><input type="checkbox" data-gsok="${r.leadId}" ${r.confirmed ? 'checked' : ''} style="width:16px;height:16px;accent-color:var(--series-1);">${r.confirmed ? 'ยืนยัน' : '<span style="color:var(--negative);">ยังไม่ยืนยัน</span>'}</label>`
+        + (r.why ? `<div style="font-size:11px;color:var(--text-muted);">${r.why}</div>` : '')
+      : '';
+    return `<tr${r.first ? '' : ' style="color:var(--text-secondary);"'}>
+      <td>${tick}</td>
       <td>${r.first ? r.orderNo : '<span style="opacity:.55">↳ ' + r.orderNo + '</span>'}</td>
       <td>${r.first ? (r.name || '<span style="color:var(--negative)">— ไม่มีชื่อ —</span>') : ''}</td>
       <td>${r.first ? [r.sub, r.dist, r.province].filter(Boolean).join(' / ') : ''}</td>
-      <td>${r.sku}</td>
       <td class="num">${fmtNum(r.qty)}</td>
-      <td class="num">${fmtBahtFull(r.unit)}</td>
-      <td class="num">${r.first ? fmtBahtFull(r.disc) : ''}</td>
       <td class="num">${r.first ? fmtBahtFull(r.cod) : ''}</td>
+      <td>${r.shipNote}</td>
       <td style="white-space:pre-wrap;min-width:220px;">${r.first ? mcNoteHtml(r.notes) : ''}</td>
-    </tr>`).join('');
-  document.getElementById('gosellPreviewWrap').innerHTML = b.rows.length
-    ? `<table class="order-table"><thead><tr><th>เลขออเดอร์</th><th>ชื่อผู้รับ</th><th>ตำบล / อำเภอ / จังหวัด</th><th>SKU</th><th style="text-align:right">จำนวน</th><th style="text-align:right">ราคา/ชิ้น</th><th style="text-align:right">ส่วนลด</th><th style="text-align:right">COD</th><th>หมายเหตุภายใน</th></tr></thead><tbody>${prevRows}</tbody></table>`
+    </tr>`;
+  }).join('');
+  const wrap = document.getElementById('gosellPreviewWrap');
+  wrap.innerHTML = b.rows.length
+    ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;font-size:12px;color:var(--text-muted);">ติ๊ก = ยืนยัน (สถานะ "${GOSELL_STATUS}") · ไม่ติ๊ก = ยังไม่ส่ง (สถานะ "${GOSELL_HOLD_STATUS}")
+         <button class="table-toggle" id="gsOkAll">ยืนยันทั้งหมด</button>
+         <button class="table-toggle" id="gsOkNone">ไม่ยืนยันทั้งหมด</button>
+         <button class="table-toggle" id="gsOkDefault">ค่าเริ่มต้น</button></div>
+       <table class="order-table"><thead><tr><th>ยืนยัน</th><th>เลขออเดอร์</th><th>ชื่อผู้รับ</th><th>ตำบล / อำเภอ / จังหวัด</th><th style="text-align:right">จำนวน</th><th style="text-align:right">COD</th><th>บันทึกการจัดส่ง</th><th>หมายเหตุภายใน</th></tr></thead><tbody>${prevRows}</tbody></table>`
     : `<div style="font-size:12.5px;color:var(--text-muted);">ไม่มีออเดอร์ที่ต้องส่งผ่าน GoSell ในช่วงนี้</div>`;
+  wrap.querySelectorAll('input[data-gsok]').forEach(cb => cb.addEventListener('change', () => { gosellConfirm[cb.dataset.gsok] = cb.checked; renderGoSellCard(); }));
+  const ids = [...new Set(b.rows.map(r => r.leadId))];
+  const bulk = (id, fn) => { const el = document.getElementById(id); if(el) el.addEventListener('click', () => { ids.forEach(fn); renderGoSellCard(); }); };
+  bulk('gsOkAll', i => { gosellConfirm[i] = true; });
+  bulk('gsOkNone', i => { gosellConfirm[i] = false; });
+  bulk('gsOkDefault', i => { delete gosellConfirm[i]; });
 
   const flagRows = [
-    ...b.flagged.map(f => `<tr><td${f.hold ? ' style="color:var(--negative);"' : ''}>${f.hold ? 'จอง' : 'ตรวจ'}</td><td>${f.leadId}</td><td>${f.name || '-'}</td><td style="white-space:pre-wrap;">${mcNoteHtml(f.notes)}</td></tr>`),
+    ...b.flagged.map(f => `<tr><td${f.hold ? ' style="color:var(--negative);"' : ''}>${f.hold ? 'ยังไม่ยืนยัน' : 'ตรวจ'}</td><td>${f.leadId}</td><td>${f.name || '-'}</td><td style="white-space:pre-wrap;">${mcNoteHtml(f.notes)}</td></tr>`),
     ...b.skipped.map(s => `<tr><td>ไม่ใส่ไฟล์</td><td>${s.leadId}</td><td>${s.name || '-'}</td><td>${s.reason}</td></tr>`),
   ].join('');
   document.getElementById('gosellFlaggedWrap').innerHTML = flagRows
@@ -13423,18 +13495,13 @@ function exportGoSell(){
   const dayObj = state.mode === 'day' ? periodList()[periodIndex()] : null;
   const d = String((dayObj && dayObj.date) || ymd(new Date())).split('-');
   XLSX.writeFile(wb, `HYLME_GoSell_${String(Number(d[2])).padStart(2, '0')}${GOSELL_MON[Number(d[1]) - 1]}_Olive.xlsx`);
-  if(b.flagged.length || b.skipped.length){
-    const wrap = document.getElementById('gosellFlaggedWrap'), fbtn = document.getElementById('btnGoSellFlagged');
-    wrap.style.display = ''; fbtn.textContent = 'ซ่อนรายการ';
-    wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }
 }
 /* GOSELL CARD END */
 
 function renderFooter(){
   const el = document.getElementById('dashFooter');
   el.innerHTML = `
-    <div>นำเข้าแล้ว <b>${fmtNum((DATA.meta.fileNames||[]).length)}</b> ไฟล์ • ช่วงข้อมูล: ${DATA.meta.dateRange} • อัปเดตล่าสุด: ${DATA.meta.generatedAt} <span style="color:var(--text-muted);">— ดูรายชื่อไฟล์ทั้งหมด (และลบได้) ที่กล่อง “⬇ ดาวน์โหลดข้อมูลที่นำเข้ามา (Import)” ด้านบน</span></div>
+    <div>นำเข้าแล้ว <b>${fmtNum((DATA.meta.fileNames||[]).length)}</b> ไฟล์ • ช่วงข้อมูล: ${DATA.meta.dateRange} • อัปเดตล่าสุด: ${DATA.meta.generatedAt}</div>
     <div style="margin-top:4px;">ไม่รวมออเดอร์ที่ถูกลบ (Deleted) จำนวน ${DATA.meta.excludedCount} รายการ • นับรวมออเดอร์แจกฟรี/มูลค่า 0 บาท (เช่น สิทธิพิเศษวันเกิด แคมเปญแจกฟรี) เป็น<b>จำนวนออเดอร์</b>ด้วย แต่<b>ไม่นับเป็นยอดขาย</b> — ออเดอร์ที่ Pancake ระบุ "มูลค่าหลังหักส่วนลด = 0" จะถูกบันทึกเป็น ฿0 ไม่ถอยไปใช้ราคาเต็มอีกต่อไป (เดิมของแจกแคมเปญวิ่ง 37 กล่องถูกนับเป็นยอดขาย ฿18,620 — แก้แล้ว) • ยอดขายคำนวณจาก Lead Value (รวมค่าจัดส่ง) แล้วบวก VAT 7% เพิ่มเข้าไป • "หน่วยที่ขาย" นับเฉพาะรายการสินค้า ไม่รวมค่าจัดส่ง • <b>รอบวันนับแบบเที่ยงคืนถึงเที่ยงคืน</b> ตามปฏิทิน (ออเดอร์ที่ปิดเลยเที่ยงคืนไปเล็กน้อยจะนับเป็นยอดของวันถัดไปตามเวลาที่บันทึกจริง) • สัปดาห์เริ่มวันอาทิตย์ และ<b>ตัดตามรอบเดือน</b> (สัปดาห์ที่คร่อม 2 เดือนจะถูกแยกเป็น 2 ช่วง เช่น 28–30 มิ.ย. และ 1–4 ก.ค.) • เดือนนับตามปฏิทิน (วันที่ 1 ถึงวันสุดท้ายของเดือน) • ตัวเลขเงินทุกจุดในหน้านี้เป็นยอดหลังบวก VAT 7% แล้ว</div>
     <div style="margin-top:4px;">Export Contact Template: 1 แถว = 1 ลูกค้า (รวมออเดอร์ที่เบอร์โทรเดียวกัน) • order_count / succeed_order_count / purchased_amount คำนวณจากออเดอร์ในช่วงที่เลือกเท่านั้น • ลูกค้าที่ไม่มีเบอร์โทรใช้ได้จะยัง export ให้ พร้อมหมายเหตุในคอลัมน์ note • คอลัมน์ owner ใส่ Thanyanat Noipuk ทุกแถว ส่วน created_by ใช้ชื่อผู้ดูแลจริงเป็นภาษาอังกฤษ • source ตัดคำว่า Facebook นำหน้าออก</div>
     <div style="margin-top:4px;">Conversion Rate = ปิดการขาย (แอดมิน จากไฟล์ leads) ÷ แชทใหม่ (จากไฟล์ "สถิติหน้า" ของ Pancake) — ไม่ใช้คอลัมน์ % ของ Pancake เพราะเป็น % รายวันที่บวกกันไม่ได้ • เรียงตามลำดับเพจ: Hylme → ครบจบเรื่องไขมัน → ครบจบเรื่องนอน → ครบจบเรื่องผิว</div>
@@ -14876,7 +14943,7 @@ document.querySelectorAll('.table-toggle[data-target]').forEach(btn => {
 document.getElementById('setSearch').addEventListener('input', runSetSearch);
 document.getElementById('btnExportMc').addEventListener('click', exportMcTemplate);
 document.getElementById('btnExportGoSell').addEventListener('click', exportGoSell);
-[['btnGoSellPreview', 'gosellPreviewWrap', 'ดูรายการที่จะ export'], ['btnGoSellFlagged', 'gosellFlaggedWrap', 'ดูรายการที่ต้องตรวจ / จอง']].forEach(([b, w, label]) => {
+[['btnGoSellPreview', 'gosellPreviewWrap', 'ดูรายการ / ติ๊กยืนยัน'], ['btnGoSellFlagged', 'gosellFlaggedWrap', 'ดูรายการที่ต้องตรวจ']].forEach(([b, w, label]) => {
   document.getElementById(b).addEventListener('click', () => {
     const wrap = document.getElementById(w), showing = wrap.style.display !== 'none';
     wrap.style.display = showing ? 'none' : 'block';
