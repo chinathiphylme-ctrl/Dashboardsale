@@ -30,7 +30,7 @@ const ctx = {
   lookupThaiZip: () => ({ sub: 'ตำบลจากตาราง', district: 'อำเภอจากตาราง' }),
 };
 vm.createContext(ctx);
-try { vm.runInContext(html.slice(i0, i1).replace(/^const /gm, 'var ') + '\nthis.B = buildGoSellRows; this.A = gosellAddrParts; this.S = gosellSource; this.X = gosellAoa;', ctx); }
+try { vm.runInContext(html.slice(i0, i1).replace(/^const /gm, 'var ') + '\nthis.B = buildGoSellRows; this.A = gosellAddrParts; this.S = gosellSource; this.X = gosellAoa; this.F = gosellFiles;', ctx); }
 catch (e) { bad++; console.log('FAIL block does not run:', e.message); }
 if (typeof ctx.B !== 'function') { console.log(`${bad} FAILED`); process.exit(1); }
 
@@ -114,9 +114,21 @@ const r101 = aoa.find((x) => x[1] === 101);
 ok(aoa.find((x) => x[1] === 105)[H.indexOf('บันทึกการจัดส่ง')] === 'จัดส่งวันที่ 25/12/2569' && aoa.find((x) => x[1] === 105)[H.indexOf('สถานะ')] === 'ใหม่', 'บันทึกการจัดส่ง / สถานะ columns');
 ok(r101[H.indexOf('ส่วนลด')] === 135 && r101[H.indexOf('COD')] === 1315 && r101[H.indexOf('ตำบล/แขวง')] === 'บ้าน0' && r101[H.indexOf('รหัสรุ่น')] === 'Hylme Organic Extra Virgin Olive Oil', 'values land in the right columns');
 
+// ---- split order with a bill discount: the GoSell share is whole baht (GoSell showed 1,571.14) ----
+const b4 = ctx.B([lead('PK-301', 'Facebook, COD', { __cod: 2370, __disc: 400 })], [item('PK-301', 'HM-OL-01', 4, 450), item('PK-301', 'HM-PEVO-01', 2, 490)], new Map([['PK-301', cab.get('PK-101')]]), null, new Date());
+ok(b4.rows[0].disc === Math.round(400 * 1800 / 2780) && Number.isInteger(b4.rows[0].disc), 'split discount rounded to whole baht: ' + b4.rows[0].disc);
+
+// ---- two files: ticked -> อนุมัติ, the rest -> ยังไม่ส่ง; numbering restarts in each ----
+const fz = ctx.F(b.rows);
+ok(fz.ok.map((x) => x.leadId).join() === 'PK-101,PK-102,PK-103,PK-108' && fz.wait.map((x) => x.leadId).join() === 'PK-105', 'confirmed vs not-confirmed files: ' + fz.ok.map((x) => x.leadId) + ' | ' + fz.wait.map((x) => x.leadId));
+ok(fz.ok.map((x) => x.seq).join() === '1,2,3,4' && fz.wait[0].seq === 1, 'ลำดับตัวเลข restarts at 1 in each file');
+ok(fz.ok.every((x) => x.status === 'ยืนยันแล้ว') && fz.wait.every((x) => x.notes.startsWith('⛔')), 'statuses / marks per file');
+
 // ---- multi-line: discount / COD only on the first line ----
 const b2 = ctx.B([lead('PK-201', 'Facebook, COD', { __cod: 900, __disc: 0 })], [item('PK-201', 'HM-OL-01', 1, 450), item('PK-201', 'HM-OL-01', 1, 450)], new Map([['PK-201', cab.get('PK-101')]]), null, new Date());
 ok(b2.rows.length === 2 && b2.rows[0].cod === 900 && b2.rows[1].cod === 0 && b2.rows[1].disc === 0 && b2.rows[1].seq === 1, 'second line of an order: same number, COD/discount 0');
+const fz2 = ctx.F(b2.rows);
+ok(fz2.ok.length === 2 && fz2.ok.every((x) => x.seq === 1), 'multi-line order keeps one number in its file');
 
 // ---- converter keeps the raw Pancake values ----
 ok(/\.\.\.pkRawNum\(head, 'COD', '__cod'\), \.\.\.pkRawNum\(head, 'ส่วนลด', '__disc'\)/.test(html) && /'__pkSrc': /.test(html), 'Pancake converter keeps COD / discount / source on the order');
@@ -128,13 +140,13 @@ vm.runInContext(pk.slice(pk.indexOf('function pkField('), pk.indexOf('function p
 ok(JSON.stringify(c2.R({ COD: 0 }, 'COD', '__cod')) === '{"__cod":0}' && JSON.stringify(c2.R({}, 'COD', '__cod')) === '{}', 'COD 0 kept, missing column left out');
 
 // ---- page wiring ----
-for (const id of ['gosellCard', 'gosellSummary', 'gosellRepFilter', 'btnExportGoSell', 'btnGoSellPreview', 'btnGoSellFlagged', 'gosellPreviewWrap', 'gosellFlaggedWrap'])
+for (const id of ['gosellCard', 'gosellSummary', 'gosellRepFilter', 'btnExportGoSell', 'btnExportGoSellWait', 'btnGoSellPreview', 'btnGoSellFlagged', 'gosellPreviewWrap', 'gosellFlaggedWrap'])
   ok(html.includes(`id="${id}"`), 'element #' + id);
 ok(html.indexOf('id="gosellCard"') > html.indexOf('id="mcCard"'), 'GoSell card sits right after the MC card');
 const mcBody = html.slice(html.indexOf('function renderMcCard(){'), html.indexOf('/* GOSELL CARD START'));
 ok(/renderGoSellCard\(\);\s*\}\s*$/.test(mcBody), 'refreshes with the MC card (same filters)');
 ok(/data-gsok="\$\{r\.leadId\}"/.test(html) && /gosellConfirm\[cb\.dataset\.gsok\] = cb\.checked/.test(html), 'per-order confirm tick');
 ok(/gosellExcludedReps\.has\(mcRepKey/.test(html), 'own rep filter');
-ok(/getElementById\('btnExportGoSell'\)\.addEventListener\('click', exportGoSell\)/.test(html), 'download button wired');
+ok(/getElementById\('btnExportGoSell'\)\.addEventListener\('click', \(\) => exportGoSell\('ok'\)\)/.test(html) && /getElementById\('btnExportGoSellWait'\)\.addEventListener\('click', \(\) => exportGoSell\('wait'\)\)/.test(html), 'two download buttons wired');
 console.log(bad ? `${bad} FAILED` : 'all passed');
 process.exit(bad ? 1 : 0);

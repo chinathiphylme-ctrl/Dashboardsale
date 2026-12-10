@@ -4087,12 +4087,13 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
     </div>
     <div class="card" style="margin-bottom:14px;" id="gosellCard">
       <div class="card-head">
-        <div><h3>Export ส่งของผ่าน GoSell</h3><div class="card-sub">ออเดอร์ในช่วงที่เลือกที่มีสินค้าของ GoSell (ตอนนี้ Olive Oil) ลงไฟล์ Excel แบบ export ของ Pancake พร้อมหมายเหตุภายใน — ติ๊ก <b>ยืนยัน</b> = คลังส่งเลย (สถานะ "ยืนยันแล้ว") · ไม่ติ๊ก = ยังไม่ส่ง (สถานะ "ใหม่") · นัดส่งตามวันเริ่มที่ไม่ติ๊ก และวันส่งอยู่ในช่อง "บันทึกการจัดส่ง" · ออเดอร์ที่มีสินค้าอื่นปน ใส่เฉพาะส่วนของ GoSell</div></div>
+        <div><h3>Export ส่งของผ่าน GoSell</h3><div class="card-sub">ออเดอร์ในช่วงที่เลือกที่มีสินค้าของ GoSell (ตอนนี้ Olive Oil) ลงไฟล์ Excel แบบ export ของ Pancake พร้อมหมายเหตุภายใน — ติ๊ก <b>ยืนยัน</b> = อยู่ใน<b>ไฟล์อนุมัติ</b> (นำเข้าแล้วอนุมัติได้เลย) · ไม่ติ๊ก = อยู่ใน<b>ไฟล์ยังไม่ส่ง</b> · นัดส่งตามวันเริ่มที่ไม่ติ๊ก และวันส่งอยู่ในช่อง "บันทึกการจัดส่ง" · ออเดอร์ที่มีสินค้าอื่นปน ใส่เฉพาะส่วนของ GoSell</div></div>
       </div>
       <div id="gosellRepFilter"></div>
       <div id="gosellSummary" style="font-size:13px; color:var(--text-secondary); margin-bottom:14px; line-height:1.9;"></div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button class="btn primary" id="btnExportGoSell">ดาวน์โหลด Excel (GoSell)</button>
+        <button class="btn primary" id="btnExportGoSell">✅ ไฟล์อนุมัติ — ส่งได้เลย</button>
+        <button class="btn" id="btnExportGoSellWait">⛔ ไฟล์ยังไม่ส่ง</button>
         <button class="table-toggle" id="btnGoSellPreview">ซ่อนรายการ</button>
         <button class="table-toggle" id="btnGoSellFlagged">ดูรายการที่ต้องตรวจ</button>
       </div>
@@ -9063,7 +9064,8 @@ function buildGoSellRows(leads, products, contactAccountByLead, repeatCtx, today
     const allList = listOf(all), goList = listOf(go);
     const split = go.length < all.length;
     const orderDisc = raw ? Number(lead.__disc) : 0;
-    const disc = !split ? orderDisc : (allList > 0 ? gosellR2(orderDisc * goList / allList) : 0);
+    // ส่วนลดที่แบ่งให้ส่วนของ GoSell ปัดเป็นบาทเต็ม — GoSell คิดยอดจาก ราคา x จำนวน - ส่วนลด (เศษสตางค์ขึ้นเป็นยอด 1,571.14)
+    const disc = !split ? orderDisc : (allList > 0 ? Math.round(orderDisc * goList / allList) : 0);
     const isCod = pm === 'COD (เก็บเงินปลายทาง)';
     const orderCod = !isCod ? 0 : (Number(lead.__cod) > 0 ? Number(lead.__cod) : orderGross(lead));
     const netAll = allList - orderDisc, netGo = goList - disc;
@@ -9109,6 +9111,18 @@ function buildGoSellRows(leads, products, contactAccountByLead, repeatCtx, today
   return { rows, skipped, flagged, nHold, nSched, nSplit, units, orders: seq };
 }
 
+// 2 ไฟล์ (เจ้าของ 10 ธ.ค. 69 — GoSell ไม่อ่านช่องสถานะ ทุกออเดอร์ที่นำเข้าเป็น "รอดำเนินการ" เหมือนกันหมด):
+//   ok = ติ๊กยืนยัน -> นำเข้าแล้วอนุมัติได้เลย · wait = ยังไม่ยืนยัน -> ยังไม่ส่ง · ลำดับตัวเลขเริ่ม 1 ใหม่ในแต่ละไฟล์
+function gosellFiles(rows){
+  const pick = ok => {
+    const map = new Map();
+    return rows.filter(r => r.confirmed === ok).map(r => {
+      if(!map.has(r.leadId)) map.set(r.leadId, map.size + 1);
+      return Object.assign({}, r, { seq: map.get(r.leadId) });
+    });
+  };
+  return { ok: pick(true), wait: pick(false) };
+}
 // แถวของไฟล์ (เรียงตาม GOSELL_HEADERS)
 function gosellAoa(rows){
   return rows.map(r => [r.seq, r.orderNo, '', r.status, r.name, r.phone, r.name, r.address, r.sub, r.dist, r.province,
@@ -13440,9 +13454,13 @@ function renderGoSellCard(){
   sum.innerHTML = `
     <div>${p.label} • ออเดอร์ที่ส่งผ่าน GoSell <b>${fmtNum(b.orders)}</b> ออเดอร์ (${fmtNum(b.units)} ชิ้น) — ${Object.values(GOSELL_PRODUCTS).join(', ')}</div>
     <div>✅ ยืนยัน (คลังส่งเลย) <b>${fmtNum(nOk)}</b> • ⛔ ยังไม่ยืนยัน <b>${fmtNum(b.nHold)}</b>${b.nSched ? ` (นัดส่งตามวัน <b>${fmtNum(b.nSched)}</b>)` : ''}${b.nSplit ? ` • แยกส่ง (มีสินค้าอื่นปน) <b>${fmtNum(b.nSplit)}</b>` : ''}${b.skipped.length ? ` • ไม่ใส่ไฟล์ <b>${fmtNum(b.skipped.length)}</b> (ไม่รู้ว่า COD หรือโอน)` : ''}</div>`;
-  const btn = document.getElementById('btnExportGoSell');
-  btn.disabled = b.orders === 0;
-  btn.style.opacity = b.orders === 0 ? .5 : 1;
+  const files = gosellFiles(b.rows);
+  [['btnExportGoSell', files.ok, '✅ ไฟล์อนุมัติ — ส่งได้เลย'], ['btnExportGoSellWait', files.wait, '⛔ ไฟล์ยังไม่ส่ง']].forEach(([id, rows, label]) => {
+    const btn = document.getElementById(id), n = new Set(rows.map(r => r.leadId)).size;
+    btn.textContent = `${label} (${fmtNum(n)} ออเดอร์)`;
+    btn.disabled = n === 0;
+    btn.style.opacity = n === 0 ? .5 : 1;
+  });
 
   const prevRows = b.rows.map(r => {
     const tick = r.first
@@ -13462,7 +13480,7 @@ function renderGoSellCard(){
   }).join('');
   const wrap = document.getElementById('gosellPreviewWrap');
   wrap.innerHTML = b.rows.length
-    ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;font-size:12px;color:var(--text-muted);">ติ๊ก = ยืนยัน (สถานะ "${GOSELL_STATUS}") · ไม่ติ๊ก = ยังไม่ส่ง (สถานะ "${GOSELL_HOLD_STATUS}")
+    ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;font-size:12px;color:var(--text-muted);">ติ๊ก = ไฟล์อนุมัติ (ส่งได้เลย) · ไม่ติ๊ก = ไฟล์ยังไม่ส่ง
          <button class="table-toggle" id="gsOkAll">ยืนยันทั้งหมด</button>
          <button class="table-toggle" id="gsOkNone">ไม่ยืนยันทั้งหมด</button>
          <button class="table-toggle" id="gsOkDefault">ค่าเริ่มต้น</button></div>
@@ -13484,17 +13502,17 @@ function renderGoSellCard(){
     : `<div style="font-size:12.5px;color:var(--text-muted);">ไม่มีรายการที่ต้องตรวจในช่วงนี้</div>`;
 }
 const GOSELL_MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-function exportGoSell(){
+function exportGoSell(kind){
   if(!DATA) return;
-  const b = gosellBuilt();
-  if(!b.rows.length){ alert('ไม่มีออเดอร์ที่ต้องส่งผ่าน GoSell ในช่วงที่เลือก'); return; }
-  const ws = XLSX.utils.aoa_to_sheet([GOSELL_HEADERS, ...gosellAoa(b.rows)]);
+  const rows = gosellFiles(gosellBuilt().rows)[kind];
+  if(!rows.length){ alert(kind === 'ok' ? 'ไม่มีออเดอร์ที่ติ๊กยืนยันในช่วงที่เลือก' : 'ไม่มีออเดอร์ที่ยังไม่ยืนยันในช่วงที่เลือก'); return; }
+  const ws = XLSX.utils.aoa_to_sheet([GOSELL_HEADERS, ...gosellAoa(rows)]);
   ws['!cols'] = GOSELL_HEADERS.map((_, i) => ({ wch: GOSELL_COL_WIDTHS[i] || 12 }));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'ชีต1');
   const dayObj = state.mode === 'day' ? periodList()[periodIndex()] : null;
   const d = String((dayObj && dayObj.date) || ymd(new Date())).split('-');
-  XLSX.writeFile(wb, `HYLME_GoSell_${String(Number(d[2])).padStart(2, '0')}${GOSELL_MON[Number(d[1]) - 1]}_Olive.xlsx`);
+  XLSX.writeFile(wb, `HYLME_GoSell_${String(Number(d[2])).padStart(2, '0')}${GOSELL_MON[Number(d[1]) - 1]}_Olive_${kind === 'ok' ? 'อนุมัติ' : 'ยังไม่ส่ง'}.xlsx`);
 }
 /* GOSELL CARD END */
 
@@ -14942,7 +14960,8 @@ document.querySelectorAll('.table-toggle[data-target]').forEach(btn => {
 });
 document.getElementById('setSearch').addEventListener('input', runSetSearch);
 document.getElementById('btnExportMc').addEventListener('click', exportMcTemplate);
-document.getElementById('btnExportGoSell').addEventListener('click', exportGoSell);
+document.getElementById('btnExportGoSell').addEventListener('click', () => exportGoSell('ok'));
+document.getElementById('btnExportGoSellWait').addEventListener('click', () => exportGoSell('wait'));
 [['btnGoSellPreview', 'gosellPreviewWrap', 'ดูรายการ / ติ๊กยืนยัน'], ['btnGoSellFlagged', 'gosellFlaggedWrap', 'ดูรายการที่ต้องตรวจ']].forEach(([b, w, label]) => {
   document.getElementById(b).addEventListener('click', () => {
     const wrap = document.getElementById(w), showing = wrap.style.display !== 'none';
