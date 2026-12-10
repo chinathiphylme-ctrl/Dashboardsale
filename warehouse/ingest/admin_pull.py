@@ -23,6 +23,7 @@ TABLES = {
     'pancake_orders': 'order_id',
     'customer_quotes': 'id',
     'uploads': 'id',
+    'conv_tag_seen': 'conversation_id,tag',   # 3 Dec 2026: first day each chat got each tag (anon-readable)
 }
 # fingerprint: has anything changed since the last pull?
 LATEST = {'uploads': 'uploaded_at', 'order_chats': 'updated_at', 'pancake_orders': 'confirmed_at'}

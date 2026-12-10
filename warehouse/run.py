@@ -25,6 +25,7 @@ NEXT = DW / 'next' / 'hylme.duckdb'   # same file name as LIVE: DuckDB names the
 STATE = DW / 'state.json'
 LOCK = DW / 'run.lock'
 LOGS = DW / 'logs'
+HISTORY = DW / 'history'               # one snapshot of the orders per ISO week, kept forever (owner 3 Dec 2026)
 LOCK_STALE_S = 15 * 60
 KEEP_ROUNDS = 3
 sys.path.insert(0, str(HERE / 'ingest'))
@@ -75,6 +76,58 @@ def admin_fingerprint():
     return admin_pull.fingerprint(admin_pull.load_cfg(ROOT))
 
 
+def crm_fingerprint():
+    import crm_pull
+    return crm_pull.fingerprint()
+
+
+def pull_crm(out_dir):
+    import crm_pull
+    return crm_pull.pull(out_dir)
+
+
+def mycloud_fingerprint():
+    import mycloud_pull
+    return mycloud_pull.fingerprint()
+
+
+def pull_mycloud(out_dir):
+    """MyCloud exports + the ตีคืน MC workbook from the folders in private/warehouse/mycloud_dirs.txt (no customer data)."""
+    import mycloud_pull
+    return mycloud_pull.pull(out_dir)
+
+
+def pull_admin_db(out_dir):
+    """Follow-up tables via the dw_writer login. None = not configured yet (private/supabase_dw.json missing)."""
+    import admin_db_pull
+    if not admin_db_pull.configured():
+        return None
+    return admin_db_pull.pull(out_dir)
+
+
+# typed empty tables when a source has not been pulled yet, so the dbt models still build
+EMPTY_RAW = {
+    'admin_fu_leads': 'id varchar, product varchar, owner_id varchar, first_day date, page_id varchar, objection varchar, status varchar, '
+                      'version integer, created_at timestamptz, created_by varchar, updated_at timestamptz, updated_by varchar, '
+                      'conversation_id varchar, source varchar',
+    'admin_fu_events': 'id varchar, lead_id varchar, kind varchar, round_no integer, result varchar, due_day date, order_id varchar, '
+                       '"at" timestamptz, "by" varchar',
+    'admin_fu_orders': 'order_id varchar, lead_id varchar, linked_at timestamptz, linked_by varchar',
+    'admin_staff': 'id varchar, name varchar, role varchar, active boolean',
+    'admin_conv_tag_seen': 'conversation_id varchar, tag varchar, first_day date, baseline boolean',
+    'mycloud_orders': 'mc_no varchar, shop_order_no varchar, channel_order_no varchar, sale_channel varchar, order_status varchar, '
+                      'mkp_status varchar, shipment_status varchar, payment_status varchar, qty double, amount double, '
+                      'delivery_mode varchar, created_at varchar, paid_at varchar, fulfilled_at varchar, shipping_at varchar, '
+                      'shipped_at varchar, delivered_at varchar, tag_source varchar, is_cod boolean, carrier varchar, '
+                      'source_file varchar, file_stamp varchar, is_preorder boolean, preorder_item varchar',
+    'mc_return_log': 'sheet varchar, sheet_month varchar, "row" integer, seq varchar, record_date varchar, mc varchar, '
+                     'channel_page varchar, product varchar, promotion varchar, qty varchar, amount_sheet double, payment varchar, '
+                     'seller varchar, note varchar, followup_state varchar, followup_note varchar, approver_note varchar, '
+                     'reshipped_flag varchar, new_order_keyed_flag varchar, classification varchar, classification_reason varchar, '
+                     'source_file varchar',
+}
+
+
 def export_dash(out_dir):
     shutil.rmtree(out_dir, ignore_errors=True)
     p = subprocess.run(['node', str(HERE / 'ingest' / 'dash_export.mjs'), str(ROOT), str(out_dir)],
@@ -109,6 +162,20 @@ def load_raw(db_path, dirs):
                     con.execute(f"""create table raw."{name}" as select * from read_json_auto('{src}',
                                     format='newline_delimited', union_by_name=true, sample_size=-1, maximum_object_size=67108864)""")
                 rows[name] = con.execute(f'select count(*) from raw."{name}"').fetchone()[0]
+        for name, ddl in EMPTY_RAW.items():
+            have = [c[0] for c in con.execute(f"select column_name from information_schema.columns where table_schema='raw' and table_name='{name}'").fetchall()]
+            if not have or have == ['_empty']:
+                con.execute(f'drop table if exists raw."{name}"')
+                con.execute(f'create table raw."{name}" ({ddl})')
+                rows[name] = 0
+        snaps = sorted(HISTORY.glob('orders_*.parquet'))
+        if snaps:
+            glob = str(HISTORY / 'orders_*.parquet').replace('\\', '/').replace("'", "''")
+            con.execute(f"create table raw.history_orders as select * from read_parquet('{glob}', union_by_name=true)")
+        else:
+            con.execute('''create table raw.history_orders (snapshot_week varchar, snapshot_date date, state varchar, order_id varchar,
+                           order_date date, sales_incl_vat double, channel varchar, team varchar, customer_id varchar)''')
+        rows['history_orders'] = con.execute('select count(*) from raw.history_orders').fetchone()[0]
         m = json.loads((pathlib.Path(dirs[0]) / 'manifest.json').read_text(encoding='utf-8'))
         con.execute('create table raw.dash_manifest as select ?::integer as round, ?::bigint as all_orders, ?::double as all_sales, ?::varchar as exported_at',
                     [m['round'], m['all_totals']['orders'], m['all_totals']['sales'], m['exported_at']])
@@ -163,6 +230,38 @@ def write_build_info(db_path, info):
         con.close()
 
 
+def snapshot_week(live_path, today=None):
+    """First good build of each ISO week saves counted + cancelled orders to history/orders_<YYYY>-W<ww>.parquet.
+    Returns the file written, or None when this week already has one."""
+    import duckdb
+    today = today or dt.date.today()
+    y, w, _ = today.isocalendar()
+    f = HISTORY / f'orders_{y}-W{w:02d}.parquet'
+    if f.exists():
+        return None
+    HISTORY.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_suffix('.tmp')
+    con = duckdb.connect(str(live_path), read_only=True)
+    try:
+        con.execute(f'''copy (
+            select '{y}-W{w:02d}' as snapshot_week, date '{today}' as snapshot_date, 'counted' as state, order_id, order_date,
+                   sales_incl_vat, channel, team, customer_id from main.fct_orders
+            union all
+            select '{y}-W{w:02d}', date '{today}', 'cancelled', order_id, order_date, sales_incl_vat, null, team, customer_id
+            from main.fct_cancellations
+        ) to '{str(tmp).replace(chr(92), "/")}' (format parquet)''')
+    finally:
+        con.close()
+    os.replace(tmp, f)
+    return f
+
+
+def publish_supabase():
+    """Marts (no PII) -> Supabase schema warehouse for Looker Studio. None = no private/supabase_dw.json yet."""
+    import publish_supabase as ps
+    return ps.publish()
+
+
 def swap(next_path, live_path):
     """Replace the live file. False when a reader (Jupyter, DuckDB CLI) holds it open on Windows."""
     try:
@@ -177,6 +276,21 @@ def prune_rounds(keep_dir):
     for d in dirs[KEEP_ROUNDS:]:
         if d != keep_dir:
             shutil.rmtree(d, ignore_errors=True)
+
+
+def try_publish(warnings):
+    """Upload the marts. Returns (published dict or None, ok) - ok False means try again on the next run."""
+    try:
+        return publish_supabase(), True
+    except Exception as e:              # Looker shows the previous copy; the local build is still good
+        warnings.append(f'publish to Supabase failed: {str(e)[-300:]}')
+        return None, False
+
+
+def mark_publish(ok):
+    st = load_state()
+    st['publish_ok'] = ok
+    STATE.write_text(json.dumps(st, ensure_ascii=False), encoding='utf-8')
 
 
 def load_state():
@@ -203,9 +317,34 @@ def main(argv=None):
         except Exception as e:
             fp = None
             warnings.append(f'admin site not reachable: {e}')
-        if not force and LIVE.exists() and state.get('round') == rnd and fp is not None and state.get('admin_fp') == fp:
-            log({'status': 'skip', 'round': rnd, 'msg': 'ไม่มีอะไรใหม่ (round and admin site unchanged)'})
+        try:
+            cfp = crm_fingerprint()
+        except Exception as e:
+            cfp = None
+            warnings.append(f'CRM activity not readable: {e}')
+        try:
+            mfp = mycloud_fingerprint()
+        except Exception as e:
+            mfp = None
+            warnings.append(f'MyCloud files not readable: {e}')
+        if (not force and LIVE.exists() and state.get('round') == rnd and fp is not None and state.get('admin_fp') == fp
+                and state.get('crm_fp') == cfp and state.get('mycloud_fp') == mfp):
+            retry = {}
+            if state.get('publish_ok') is False and '--no-publish' not in argv:     # last upload did not finish: send again
+                published, ok = try_publish(warnings)
+                mark_publish(ok)
+                retry = {'published': sum(published.values()) if published else published, 'warnings': warnings}
+            log({'status': 'skip', 'round': rnd, 'msg': 'ไม่มีอะไรใหม่ (round, admin site, CRM log and MyCloud files unchanged)', **retry})
             return 0
+
+        crm_dir = RAW / 'crm'                    # before the dashboard export: it maps CRM phones to customer_id
+        if cfp is not None and (cfp != state.get('crm_fp') or not crm_dir.exists()):
+            try:
+                pull_crm(crm_dir)
+            except Exception as e:
+                warnings.append(f'CRM pull failed, using the previous pull: {e}')
+        if not (crm_dir / 'manifest.json').exists():
+            raise RuntimeError('no CRM activity pull yet')
 
         out = RAW / f'round-{rnd}'
         manifest = export_dash(out)
@@ -222,7 +361,21 @@ def main(argv=None):
         if not (admin_dir / 'manifest.json').exists():
             raise RuntimeError('no admin-site data yet (first pull failed)')
 
-        raw_rows = load_raw(NEXT, [out, admin_dir])
+        admin_db_dir = RAW / 'admin_db'           # follow-up tables (needs the dw_writer login)
+        try:
+            if pull_admin_db(admin_db_dir) is None:
+                warnings.append('follow-up tables not pulled: private/supabase_dw.json missing (dw_writer login)')
+        except Exception as e:
+            warnings.append(f'follow-up pull failed, using the previous pull: {str(e)[-200:]}')
+        mycloud_dir = RAW / 'mycloud'             # MyCloud parcels + ตีคืน MC (optional: models build on empty tables)
+        if mfp is not None and (mfp != state.get('mycloud_fp') or not (mycloud_dir / 'manifest.json').exists()):
+            try:
+                pull_mycloud(mycloud_dir)
+            except Exception as e:
+                warnings.append(f'MyCloud pull failed, using the previous pull: {str(e)[-200:]}')
+        dirs = [out, admin_dir, crm_dir] + ([admin_db_dir] if (admin_db_dir / 'manifest.json').exists() else []) \
+            + ([mycloud_dir] if (mycloud_dir / 'manifest.json').exists() else [])
+        raw_rows = load_raw(NEXT, dirs)
         prev = previous_orders()
         rc, summary = dbt_build(NEXT, prev)
         if rc != 0:
@@ -234,9 +387,21 @@ def main(argv=None):
         if not swap(NEXT, LIVE):
             log({'status': 'fail', 'round': rnd, 'step': 'swap', 'msg': 'hylme.duckdb is open in another program - close it; the new build is in private/warehouse/next/hylme.duckdb'})
             return 1
-        STATE.write_text(json.dumps({'round': rnd, 'admin_fp': fp, 'built_at': info['built_at']}, ensure_ascii=False), encoding='utf-8')
+        STATE.write_text(json.dumps({'round': rnd, 'admin_fp': fp, 'crm_fp': cfp, 'mycloud_fp': mfp, 'built_at': info['built_at']},
+                                    ensure_ascii=False), encoding='utf-8')
         prune_rounds(out)
+        snap = None
+        try:
+            snap = snapshot_week(LIVE)
+        except Exception as e:
+            warnings.append(f'weekly snapshot failed: {e}')
+        published = None
+        if '--no-publish' not in argv:
+            published, ok = try_publish(warnings)
+            mark_publish(ok)
         log({'status': 'ok', 'round': rnd, 'orders': info['orders'], 'sales_incl_vat': info['sales_incl_vat'], 'dbt': summary,
+             'published': sum(published.values()) if published else published,
+             **({'snapshot': snap.name} if snap else {}),
              'seconds': round(time.time() - t0, 1), 'warnings': warnings})
         return 0
     except Exception as e:

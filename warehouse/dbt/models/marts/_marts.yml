@@ -17,6 +17,7 @@ models:
         tests:
           - relationships: {arguments: {to: ref('dim_customers'), field: customer_id}}
       - {name: channel, description: "Channel label exactly as the dashboard shows it (channelLabel)"}
+      - {name: source_channel, description: "Channel as the source system gave it (GoSell 'GoSell Channel': Facebook / Shopee / Tiktok Shop / CRM / Line OA ...); null for non-GoSell orders. Not used by the dashboard."}
       - {name: team, description: "admin / crm / telesales / other (dashboard teamOfLead)"}
       - {name: salesperson, description: "Person label the dashboard uses"}
       - {name: source_system, description: "Source field of the order file (GoSell, Pancake, MyCloud, Google Sheet ...)"}
@@ -111,3 +112,94 @@ models:
       - {name: in_fct_orders, description: "False = cancelled, returned, or newer than the dashboard round"}
   - name: rpt_pancake_daily_vs_admin
     description: "Report: Pancake orders per day, warehouse vs admin-site upload (evidence for phase 2)"
+  - name: fct_crm_calls
+    description: "One row per call saved in CRM V3 (crm_activity.sqlite). No phone, no note text — note_reason is a keyword group of the note."
+    columns:
+      - name: call_id
+        tests: [unique, not_null]
+      - {name: day, tests: [not_null], description: "Call day, Bangkok time"}
+      - name: outcome
+        description: "talk / won / lost / noans / busy"
+        tests:
+          - accepted_values: {arguments: {values: ['talk', 'won', 'lost', 'noans', 'busy']}, config: {severity: warn}}
+      - name: customer_id
+        description: "Same id as fct_orders (dashboard phone rules + linked phones); null when the phone is not a dashboard customer"
+        tests:
+          - relationships: {arguments: {to: ref('dim_customers'), field: customer_id}}
+      - {name: talked, description: "Customer answered (talk / won / lost)"}
+      - {name: won_amount, description: "Amount the caller recorded for a won call"}
+      - {name: note_reason, description: "Keyword group of the free-text note (rules in stg_crm__activity)"}
+  - name: fct_crm_answers
+    description: "One row per answer in the call form (multi-select split). answer_detail = note_reason when the answer is อื่น ๆ / ไม่ให้เหตุผล"
+    columns:
+      - {name: call_id, tests: [not_null]}
+      - {name: field, description: "talkwhy / wonwhy / lostwhy / adh / res / tags / who / worry"}
+      - {name: answer_full, description: "answer, or 'answer › reason from note' for vague answers (use this in charts)"}
+  - name: fct_crm_messages
+    description: "One row per message marked in CRM V3 (sent / dnc / skip) with its template key"
+    columns:
+      - name: message_id
+        tests: [unique, not_null]
+      - name: customer_id
+        tests:
+          - relationships: {arguments: {to: ref('dim_customers'), field: customer_id}}
+  - name: fct_ads_daily
+    description: "MKT cost per Facebook page per day as the dashboard holds it; inq = chats started"
+  - name: fct_product_ads_daily
+    description: "MKT cost per product per day; page = ทุกเพจ (brand level) or the page name (CSV-imported days only)"
+  - name: fct_followups
+    description: "Admin-site follow-up system (ระบบติดตาม 7 รอบ): one row per event. Empty until the dw_writer login is set (private/supabase_dw.json)."
+    columns:
+      - name: event_id
+        tests: [unique]
+      - name: customer_id
+        tests:
+          - relationships: {arguments: {to: ref('dim_customers'), field: customer_id}}
+  - name: fct_contact_events
+    description: "Every contact with a customer from CRM calls, CRM messages and admin follow-ups in one table"
+    columns:
+      - {name: source, description: "crm_call / crm_message / admin_followup"}
+  - name: fct_chat_tags
+    description: "Admin site: first day each chat got each tag"
+  - name: rpt_order_changes_weekly
+    description: "Orders whose state changed between consecutive weekly snapshots (counted → cancelled / gone, new, sales changed). Empty until there are two snapshots."
+  - name: rpt_daily_kpis
+    description: "One row per day: orders, sales, returning, new customers, ad cost, CRM calls/won/messages"
+    columns:
+      - name: day
+        tests: [unique, not_null]
+  - name: fct_shipments
+    description: "One row per MyCloud parcel (MC number): state (ยังไม่ส่ง / ยกเลิก / ส่งถึง / ตีคืน-...) and money state. ส่งถึง = shipped and not in the team's ตีคืน MC workbook (owner 8 Dec 2026: MyCloud Shipped is not reliable); delivery_basis says whether MyCloud also confirmed it. No COD remittance file yet."
+    columns:
+      - name: mc_no
+        tests: [unique, not_null]
+      - {name: dash_order_id, description: "fct_orders.order_id of the sale (Shop Order No PK-/L..., or MC-<sales channel order no> for marketplace); null when the dashboard does not count it (cancelled / returned / not keyed)"}
+      - name: customer_id
+        description: "Dashboard customer of that sale; null for marketplace (no phone) or when not counted"
+        tests:
+          - relationships: {arguments: {to: ref('dim_customers'), field: customer_id}}
+      - name: pay_type
+        description: "COD / โอน / Marketplace"
+        tests:
+          - accepted_values: {arguments: {values: ['COD', 'โอน', 'Marketplace']}}
+      - {name: left_warehouse_at, description: "Shipped At, else Shipping At (MyCloud has handed it to the carrier)"}
+      - {name: ship_month, description: "YYYY-MM of left_warehouse_at; null = not shipped"}
+      - {name: return_class, description: "CRM V3 classifier of the latest return-log row for this MC (CANCELLED / RESHIP / RETURNED_BUT_RESALE_CONTINUES / DAMAGED_REPLACEMENT / DUPLICATE_SHIPMENT / FOLLOW_UP_PENDING / DELIVERED_PAID_NO_ADJUSTMENT / UNKNOWN)"}
+      - name: state
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ['ยกเลิก', 'ยังไม่ส่ง', 'ส่งถึง', 'ตีคืน-ลูกค้ายกเลิก', 'ตีคืน-ส่งใหม่', 'ตีคืน-ส่งซ้ำ', 'ตีคืน-รอติดตาม']}}
+      - name: money_state
+        description: "ได้เงินแล้ว / ไม่ได้เงิน / ไม่นับ — COD counts as paid when ส่งถึง (no remittance file yet)"
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ['ได้เงินแล้ว', 'ไม่ได้เงิน', 'ไม่นับ']}}
+      - name: delivery_basis
+        description: "For ส่งถึง: MyCloud = MyCloud/marketplace confirmed delivery · ไม่อยู่ในตีคืน = no delivery scan, counted delivered because the return log does not have it"
+        tests:
+          - accepted_values: {arguments: {values: ['MyCloud', 'ไม่อยู่ในตีคืน']}}
+      - {name: is_preorder, description: "MyCloud note says Pre-order / พรี / จอง (sent when stock arrives; On hold until then)"}
+      - {name: preorder_item, description: "Product names after 'Pre-order:' in the note"}
+      - {name: days_since_ship, description: "Days from leaving the warehouse to the build day (recent parcels can still be logged as returned)"}
+  - name: rpt_shipment_recon_monthly
+    description: "กระทบยอดการจัดส่ง MyCloud: month x pay type x state x money state -> parcels, customers, amount, and how many ส่งถึง rest only on the return log. Month = ship month (created month for parcels not shipped)."

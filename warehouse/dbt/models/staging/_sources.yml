@@ -30,3 +30,16 @@ sources:
       - {name: admin_pancake_orders, description: "Admin site: Pancake orders uploaded by hand (order_id without the PK- prefix)"}
       - {name: admin_customer_quotes}
       - {name: admin_uploads}
+      - {name: crm_activity, description: "CRM V3 crm_activity.sqlite (crm_pull.py): current version of every call / message entry, with phone and note"}
+      - {name: legacy_crm_ids, description: "CRM phone -> customer_id with the dashboard phone normaliser + linked phones (dash_export.mjs)"}
+      - {name: dash_ads, description: "Round public part: MKT cost per page per day (+ chats started)"}
+      - {name: dash_product_ads, description: "Round public part: MKT cost per product per day"}
+      - {name: dash_product_ads_page, description: "Round public part: MKT cost per page per product per day"}
+      - {name: admin_conv_tag_seen, description: "Admin site: first day each chat got each tag"}
+      - {name: admin_fu_leads, description: "Admin follow-up leads (ระบบติดตาม 7 รอบ) via dw_writer — no name/notes/chat link"}
+      - {name: admin_fu_events, description: "Admin follow-up events (create / round / order / status / skip / auto) — no note"}
+      - {name: admin_fu_orders, description: "Admin follow-up lead -> order links"}
+      - {name: admin_staff, description: "Admin site staff (employee names)"}
+      - {name: history_orders, description: "Weekly snapshots (private/warehouse/history/orders_<YYYY>-W<ww>.parquet): counted + cancelled orders as they were that week"}
+      - {name: mycloud_orders, description: "MyCloud exports in the folders of private/warehouse/mycloud_dirs.txt (mycloud_pull.py): one row per MC number, newest export wins. No name/address/phone/tracking"}
+      - {name: mc_return_log, description: "Newest ตีคืน MC workbook (mycloud_pull.py): every sheet incl. header-on-row-2 sheets; no name/address, phones in notes masked; CRM V3 classifier"}

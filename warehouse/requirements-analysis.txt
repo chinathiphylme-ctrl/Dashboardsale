@@ -1,0 +1,4 @@
+# งานวิเคราะห์ / Jupyter (ติดตั้งเพิ่มบน warehouse\.venv):  warehouse\.venv\Scripts\pip install -r warehouse\requirements-analysis.txt
+jupyterlab==4.2.5
+matplotlib==3.9.2
+openpyxl==3.1.5

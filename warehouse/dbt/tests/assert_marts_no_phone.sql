@@ -8,8 +8,23 @@
 -- depends_on: {{ ref('fct_conversations') }}
 -- depends_on: {{ ref('fct_tag_daily') }}
 -- depends_on: {{ ref('bridge_order_chat') }}
+-- depends_on: {{ ref('fct_crm_calls') }}
+-- depends_on: {{ ref('fct_crm_answers') }}
+-- depends_on: {{ ref('fct_crm_messages') }}
+-- depends_on: {{ ref('fct_ads_daily') }}
+-- depends_on: {{ ref('fct_product_ads_daily') }}
+-- depends_on: {{ ref('rpt_daily_kpis') }}
+-- depends_on: {{ ref('fct_followups') }}
+-- depends_on: {{ ref('fct_contact_events') }}
+-- depends_on: {{ ref('fct_chat_tags') }}
+-- depends_on: {{ ref('rpt_order_changes_weekly') }}
+-- depends_on: {{ ref('fct_shipments') }}
+-- depends_on: {{ ref('rpt_shipment_recon_monthly') }}
 {% set marts = ['fct_orders', 'fct_order_items', 'dim_customers', 'fct_cancellations', 'fct_returns', 'dim_products',
-                'fct_conversations', 'fct_tag_daily', 'bridge_order_chat'] %}
+                'fct_conversations', 'fct_tag_daily', 'bridge_order_chat', 'fct_crm_calls', 'fct_crm_answers',
+                'fct_crm_messages', 'fct_ads_daily', 'fct_product_ads_daily', 'rpt_daily_kpis', 'fct_followups',
+                'fct_contact_events', 'fct_chat_tags', 'rpt_order_changes_weekly', 'fct_shipments',
+                'rpt_shipment_recon_monthly'] %}
 {% set parts = [] %}
 {% if execute %}
   {% for m in marts %}

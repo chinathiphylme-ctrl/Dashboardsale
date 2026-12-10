@@ -185,6 +185,33 @@ writeAll('legacy_cancelled', (DATA.cancelledLeads || []).map(r => ({ order_id: r
 // ---- legacy_monthly (what the dashboard shows per month) — used to reconcile
 writeAll('legacy_monthly', (DATA.months || []).map(m => ({ month: m.key, orders: m.orders, sales: m.sales })));
 
+// ---- legacy_crm_ids (3 Dec 2026): CRM call/message phones -> customer_id with the same rules as orders/returns.
+// Reads the CRM pull of this run (warehouse/ingest/crm_pull.py, written before this script). No file = empty table.
+{
+  const w = writer('legacy_crm_ids'), seen = new Set();
+  const src = path.join(DW, 'raw', 'crm', 'raw_crm_activity.ndjson');
+  if (existsSync(src)) {
+    for (const line of readFileSync(src, 'utf8').split('\n')) {
+      if (!line) continue;
+      const phone = String(JSON.parse(line).phone || '');
+      if (!phone || seen.has(phone)) continue;
+      seen.add(phone);
+      const ph = ctx.custLinkMain(CUSTOMER_LINKS, ctx.normPhoneDigits(phone));
+      const known = !!ph && DATA.custInfoByKey.has('P:' + ph);
+      w.put({ phone, customer_id: ph ? cid('P:' + ph) : null, known_customer: known });
+    }
+  }
+  w.end();
+}
+
+// ---- raw_dash_ads* (3 Dec 2026): MKT cost tables from the round's public part (same rows the dashboard shows)
+{
+  const pub = await vctx.HylmeVault._build.gunzipJSON(cache.public.public_gz);
+  writeAll('raw_dash_ads', (pub.ads || []).map(r => ({ date: r.date, page: r.page, cost: num(r.cost), inq: r.inq == null ? null : num(r.inq), _round: ROUND })));
+  writeAll('raw_dash_product_ads', (pub.productAds || []).map(r => ({ date: r.date, product: r.product, cost: num(r.cost), _round: ROUND })));
+  writeAll('raw_dash_product_ads_page', (pub.productAdsPage || []).map(r => ({ date: r.date, page: r.page, product: r.product, cost: num(r.cost), _round: ROUND })));
+}
+
 // ---- totals must equal the page's own all-teams totals, otherwise no manifest (run.py stops)
 const all = DATA.allTotals || {};
 const legacyTotals = { orders: nOrders, sales: r2(sumSales) };
