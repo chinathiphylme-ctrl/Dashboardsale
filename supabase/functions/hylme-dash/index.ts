@@ -9,6 +9,9 @@
 //
 //   GET  /meta  · POST /login · GET /latest · GET /public[?id=] · GET /full[?id=] · GET /snapshots
 //   POST /publish-part · POST /publish · POST /viewer · GET|POST /return-notes · POST /setup · POST /chunks
+//   GET|POST /stock-moves  (10 ธ.ค. 69) เบิกสินค้าออกจากสต็อกโดยไม่สร้างออเดอร์ — พนักงาน/ผู้ดูแลบันทึกได้ (ตาราง stock_moves, ลบ = ซ่อน)
+//   GET  /backup-tables  (26 พ.ย. 69) admin เท่านั้น: ตารางของแอปหลังบ้าน (public.* + private.* ยกเว้น private.web_admin)
+//        เป็น JSON gzip ให้ backup รายคืนในเครื่องหลัก (เข้ารหัสด้วยรหัสแดชบอร์ดก่อนขึ้น OneDrive) — อ่านอย่างเดียว
 //
 // deploy: Supabase MCP deploy_edge_function (verify_jwt: false — the function checks its own Bearer token)
 import postgres from 'npm:postgres@3.4.5';
@@ -243,6 +246,33 @@ async function route(req: Request) {
        RETURNING mc, cat, note, by_name, updated_at::text AS updated_at`, [mc, cat, note, by]);
     return json({ ok: true, mc, note: { cat: row.cat, note: row.note, by: row.by_name, at: row.updated_at } });
   }
+  if (method === 'GET' && path === '/stock-moves') {
+    const a = await authorize(req, 'smoves', vault, ['admin', 'viewer']); if (a.error) return a.error;
+    const rows = await sql(`SELECT id::text AS id, d::text AS d, product, qty::text AS qty, reason, note, by_name, created_at::text AS created_at
+      FROM hylme_dash.stock_moves WHERE deleted_at IS NULL AND d > current_date - 400 ORDER BY d, id`);
+    return json({ ok: true, moves: rows.map((r) => ({ id: Number(r.id), d: r.d, p: r.product, q: Number(r.qty), reason: r.reason, note: r.note, by: r.by_name, at: r.created_at })) });
+  }
+  if (method === 'POST' && path === '/stock-moves') {
+    const a = await authorize(req, 'smove-set', vault, ['admin', 'viewer']); if (a.error) return a.error;
+    const b = await readJson(req);
+    const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+    const by = str(b.by, 60);
+    if (b.action === 'delete') {
+      const id = Number(b.id);
+      if (!Number.isInteger(id) || id < 1) return fail(400, 'id ไม่ถูกต้อง');
+      const r = await sql('UPDATE hylme_dash.stock_moves SET deleted_at = now(), deleted_by = $2 WHERE id = $1 AND deleted_at IS NULL RETURNING id', [id, by]);
+      return r.length ? json({ ok: true, id, deleted: true }) : fail(404, 'ไม่พบรายการนี้ (อาจถูกลบไปแล้ว)');
+    }
+    const d = str(b.d, 10), product = str(b.product, 80), reason = str(b.reason, 40), note = str(b.note, 500), qty = Number(b.qty);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || isNaN(Date.parse(d + 'T00:00:00Z'))) return fail(400, 'วันที่ไม่ถูกต้อง');
+    if (Math.abs(Date.parse(d + 'T00:00:00Z') - Date.now()) > 400 * 864e5) return fail(400, 'วันที่ห่างจากวันนี้เกิน 400 วัน');
+    if (!product) return fail(400, 'ต้องเลือกสินค้า');
+    if (!Number.isInteger(qty) || qty < 1 || qty > 100000) return fail(400, 'จำนวนต้องเป็นเลขเต็ม 1–100000');
+    if (!reason) return fail(400, 'ต้องเลือกเหตุผล');
+    const [row] = await sql(`INSERT INTO hylme_dash.stock_moves (d, product, qty, reason, note, by_name) VALUES ($1::date, $2, $3, $4, $5, $6)
+      RETURNING id::text AS id, d::text AS d, product, qty::text AS qty, reason, note, by_name, created_at::text AS created_at`, [d, product, qty, reason, note, by]);
+    return json({ ok: true, move: { id: Number(row.id), d: row.d, p: row.product, q: Number(row.qty), reason: row.reason, note: row.note, by: row.by_name, at: row.created_at } });
+  }
   if (method === 'POST' && path === '/viewer') {
     const a = await authorize(req, 'viewer-set', vault); if (a.error) return a.error;
     const b = await readJson(req);
@@ -332,7 +362,35 @@ async function route(req: Request) {
       [b.salt, b.iter, b.verifier]);
     return json({ ok: true, rotated: !!vault });
   }
+  if (method === 'GET' && path === '/backup-tables') {
+    const a = await authorize(req, 'backup-tables', vault); if (a.error) return a.error;
+    return await backupTables();
+  }
   return fail(404, 'ไม่พบ ' + method + ' ' + path);
+}
+
+// ---------- backup ตารางแอปหลังบ้าน (26 พ.ย. 69 — Supabase Free ไม่มีการกู้ย้อนเวลา) ----------
+// ทุกตารางใน public / private ยกเว้นรหัสผู้ดูแลเว็บ (private.web_admin) — ตารางใหม่ติดไปเองโดยไม่ต้องแก้โค้ด
+// อ่านใน transaction เดียว (REPEATABLE READ READ ONLY) = ทุกตารางเป็นภาพ ณ เวลาเดียวกัน
+const BACKUP_SKIP = new Set(['private.web_admin']);
+async function backupTables() {
+  const parts: string[] = [];
+  const counts: Record<string, number> = {};
+  await db.begin('isolation level repeatable read read only', async (t) => {
+    const list = await t.unsafe(`SELECT schemaname || '.' || tablename AS name, format('%I.%I', schemaname, tablename) AS q
+      FROM pg_tables WHERE schemaname IN ('public', 'private') ORDER BY 1`) as Record<string, string>[];
+    for (const r of list) {
+      if (BACKUP_SKIP.has(r.name)) continue;
+      const [x] = await t.unsafe(`SELECT count(*)::text AS n, coalesce(jsonb_agg(to_jsonb(z)), '[]'::jsonb)::text AS j FROM ${r.q} z`) as Record<string, string>[];
+      counts[r.name] = Number(x.n);
+      parts.push(JSON.stringify(r.name) + ':' + x.j);
+    }
+  });
+  const [{ now }] = await sql('SELECT now()::text AS now');
+  const text = '{"ok":true,"format":"hylme-admin-tables-v1","at":' + JSON.stringify(now) + ',"counts":' + JSON.stringify(counts)
+    + ',"tables":{' + parts.join(',') + '}}';
+  const gz = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
+  return new Response(gz, { headers: { 'Content-Type': 'application/gzip', 'Cache-Control': 'no-store', ...CORS } });
 }
 
 Deno.serve(async (req) => {

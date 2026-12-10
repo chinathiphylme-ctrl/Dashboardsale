@@ -83,5 +83,25 @@ ok(pre.left === -120 && pre.status === 'pre', 'negative = pre-order waiting for 
 ok(ctx.S({ rows: [{ d: '2026-12-09', p: 'X', t: 'count', q: 0 }] }, [], '2026-12-10')[0].status === 'out', 'zero = out');
 ok(ctx.S(null, lines, '2026-12-13').every((o) => o.status === 'nocount'), 'no ledger -> nothing counted');
 ok(ctx.A('2026-12-01', -1) === '2026-11-30', 'date math across months');
+
+// --- withdrawals (เบิก, owner 10 Dec 2026): no Pancake order, subtract from what is left after the count day
+const led2 = { rows: [{ d: '2026-12-09', p: 'Olive', t: 'count', q: 100 }, { d: '2026-12-11', p: 'Olive', t: 'in', q: 20 }] };
+const mv = [
+  { id: 1, d: '2026-12-08', p: 'Olive', q: 5, reason: 'ของตัวอย่าง' },      // before the count: already in the count
+  { id: 2, d: '2026-12-10', p: 'Olive', q: 3, reason: 'แจก / ของแถม' },
+  { id: 3, d: '2026-12-12', p: 'Olive', q: 2, reason: 'ของเสีย / แตก' },     // same day as the second count below
+  { id: 4, d: '2026-12-20', p: 'Olive', q: 9, reason: 'อื่น ๆ' },            // future date: not yet
+];
+const w = ctx.S(led2, [L('Olive', '2026-12-10', 4)], '2026-12-13', mv)[0];
+ok(w.out === 5 && w.ins === 20 && w.left === 100 + 20 - 5 - 4, 'withdrawals after the count are subtracted, before it / future ones are not: ' + JSON.stringify({ out: w.out, left: w.left }));
+ok(w.s7 === 4 && w.mtd === 4, 'withdrawals are not sales');
+const w2 = ctx.S({ rows: [{ d: '2026-12-09', p: 'Olive', t: 'count', q: 100 }, { d: '2026-12-12', p: 'Olive', t: 'count', q: 90 }] }, [], '2026-12-13', mv)[0];
+ok(w2.left === 90 && w2.out === 0, 'a new count replaces earlier withdrawals (count = end of day, so a withdrawal on the count day is already in it)');
+ok(ctx.S(led2, [], '2026-12-13')[0].left === 120, 'no withdrawals argument -> same as before');
+ok(/'stockRow', 'stockRowOps'/.test(html) && /e\.id === 'stockRowOps' \? html \+ stockMovesHtml/.test(html), 'withdraw form only in the Operation page stock tab');
+ok(/stockMoves:\{\n\s*load:\(\) => api\('\/stock-moves'/.test(html) && /stockMovesLoad\(\);\n\s*const list = stockSummary\(STOCK_LEDGER, STOCK_LINES, stDateTH\(new Date\(\)\), STOCK_MOVES\)/.test(html), 'moves loaded from the API and used in the card');
+ok(/addEventListener\('click', stockMoveClick\)/.test(html), 'withdraw buttons wired');
+const fn = readFileSync(new URL('../supabase/functions/hylme-dash/index.ts', import.meta.url), 'utf8');
+ok(/path === '\/stock-moves'/.test(fn) && /'smove-set', vault, \['admin', 'viewer'\]/.test(fn) && /SET deleted_at = now\(\)/.test(fn), 'API: staff and admin can add, delete = hide');
 console.log(bad ? `${bad} FAILED` : 'all passed');
 process.exit(bad ? 1 : 0);

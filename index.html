@@ -1078,6 +1078,12 @@
       load:() => api('/return-notes', V.key ? {key:V.key} : {session:true}).then(j => j.notes || {}),
       save:(mc, d) => api('/return-notes', Object.assign({method:'POST', body:Object.assign({mc:mc}, d)}, V.key ? {key:V.key} : {session:true})),
     },
+    // เบิกสินค้า (10 ธ.ค. 69) — พนักงาน/ผู้ดูแลบันทึกได้ทันที (ตาราง stock_moves) ไม่สร้างออเดอร์
+    stockMoves:{
+      load:() => api('/stock-moves', V.key ? {key:V.key} : {session:true}).then(j => j.moves || []),
+      add:d => api('/stock-moves', Object.assign({method:'POST', body:Object.assign({action:'add'}, d)}, V.key ? {key:V.key} : {session:true})),
+      del:(id, by) => api('/stock-moves', Object.assign({method:'POST', body:{action:'delete', id:id, by:by}}, V.key ? {key:V.key} : {session:true})),
+    },
     isAdmin:() => !!V.key,
     // ใช้โดย tools/build.mjs และชุดทดสอบ
     _build:{deriveKey:deriveKey, encryptJSON:encryptJSON, decryptEnv:decryptEnv, maskData:maskData, makeMasker:makeMasker,
@@ -3738,7 +3744,14 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
 
 /* ---- Operation: ส่งของ GoSell (10 ธ.ค. 69) ---- */
 .ops-seg{ margin-bottom:14px; }
-.ops-stock{ display:flex; } .ops-stock > .st-card{ flex:1; }
+.ops-stock{ display:flex; flex-direction:column; gap:14px; } .ops-stock > .st-card{ flex:1; }
+.sm-form{ display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:10px; align-items:end; margin:6px 0 4px; }
+.sm-form label{ display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--text-muted); font-weight:600; }
+.sm-form input, .sm-form select{ padding:8px 10px; border-radius:10px; border:1px solid var(--border); background:var(--surface-2); color:var(--text-primary); font-family:var(--font); font-size:13px; min-width:0; }
+.sm-form .sm-wide{ grid-column:span 4; } .sm-form #smSave{ height:38px; }
+.sm-msg{ font-size:12.5px; color:var(--text-muted); margin:6px 0; min-height:1em; } .sm-msg.sm-bad{ color:var(--negative); font-weight:600; } .sm-msg.sm-ok{ color:var(--positive); font-weight:600; }
+.sm-hist-head{ font-size:12px; font-weight:700; color:var(--text-muted); margin:12px 0 6px; }
+@media (max-width:760px){ .sm-form{ grid-template-columns:1fr 1fr; } .sm-form .sm-wide{ grid-column:span 2; } }
 .gs-head-btns{ display:flex; gap:8px; align-items:center; } #gsOpsCopied{ font-size:12px; color:var(--text-muted); }
 .gs-daybar{ display:flex; gap:6px; align-items:center; margin:2px 0 12px; }
 .gs-daybar input[type=date]{ padding:6px 10px; border-radius:10px; border:1px solid var(--border); background:var(--surface-2); color:var(--text-primary); font-family:var(--font); font-size:13px; }
@@ -6534,12 +6547,17 @@ function renderSalesTarget(){
    คงเหลือ = ยอดนับล่าสุด (ณ สิ้นวัน) + ของเข้า/ปรับที่บันทึกหลังจากนั้น − ชิ้นที่ขายหลังวันนับ (ออเดอร์ตามวันที่สั่ง หักยกเลิกแล้ว ไม่ขึ้นกับตัวกรอง)
    ติดลบ = ขายล่วงหน้า (พรีออเดอร์) รอของเข้า · เฉลี่ย/วัน = ชิ้นที่ขาย 28 วันล่าสุด ÷ 28 · เหลือขายได้ไม่ถึง 14 วัน = ใกล้หมด */
 let STOCK_LEDGER = null, STOCK_LINES = [];
+// เบิกสินค้า (10 ธ.ค. 69: "ให้เขากดเบิกได้ โดยไม่ต้องไปสร้างออเดอร์ใน Pancake") — [{id,d,p,q,reason,note,by,at}] จาก /stock-moves
+let STOCK_MOVES = [], STOCK_MOVES_STATE = '';
+const STOCK_MOVE_REASONS = ['ของตัวอย่าง', 'แจก / ของแถม', 'ใช้ภายใน / ถ่ายรูป', 'ของเสีย / แตก', 'เคลม / ส่งแทน', 'อื่น ๆ'];
 const STOCK_LOW_DAYS = 14;
 function stockLoad(x){ STOCK_LEDGER = x && Array.isArray(x.rows) ? x : null; }
 function stockAddDays(iso, n){ const t = new Date(iso + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
-function stockSummary(ledger, lines, today){
+function stockSummary(ledger, lines, today, moves){
+  const outs = (moves || []).filter(m => m && typeof m.d === 'string' && m.d <= today && m.p && +m.q > 0)
+    .map((m, k) => ({ d: m.d, p: m.p, t: 'out', q: +m.q, i: 1e6 + k }));   // เบิก: นับหลังแถวสมุดสต็อกของวันเดียวกัน
   const rows = ((ledger && ledger.rows) || []).map((r, i) => Object.assign({}, r, { i }))
-    .filter(r => r && typeof r.d === 'string' && r.p && /^(count|in|adj)$/.test(r.t) && Number.isFinite(+r.q));
+    .filter(r => r && typeof r.d === 'string' && r.p && /^(count|in|adj)$/.test(r.t) && Number.isFinite(+r.q)).concat(outs);
   rows.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : a.i - b.i);
   const d7 = stockAddDays(today, -6), d28 = stockAddDays(today, -27), mk = today.slice(0, 7);
   const sold = {};
@@ -6559,9 +6577,10 @@ function stockSummary(ledger, lines, today){
     if(ci < 0){ o.status = 'nocount'; return o; }
     const c = mine[ci];
     o.countDate = c.d; o.count = +c.q;
-    o.ins = mine.slice(ci + 1).reduce((a, r) => a + (+r.q), 0);
+    o.ins = mine.slice(ci + 1).filter(r => r.t !== 'out').reduce((a, r) => a + (+r.q), 0);
+    o.out = mine.slice(ci + 1).filter(r => r.t === 'out' && r.d > c.d).reduce((a, r) => a + (+r.q), 0);   // ยอดนับ = ณ สิ้นวัน: เบิกวันนับอยู่ในยอดนับแล้ว (เหมือนยอดขาย)
     o.sold = sum(d => d > c.d);
-    o.left = o.count + o.ins - o.sold;
+    o.left = o.count + o.ins - o.out - o.sold;
     o.days = o.left > 0 && o.avg > 0 ? o.left / o.avg : null;
     o.status = o.left < 0 ? 'pre' : o.left === 0 ? 'out' : (o.days != null && o.days < STOCK_LOW_DAYS ? 'low' : 'ok');
     return o;
@@ -6571,9 +6590,10 @@ function renderStock(){
   // วาดที่หน้าภาพรวม (#stockRow) และหน้า Operation แท็บสต็อก (#stockRowOps — 10 ธ.ค. 69)
   const els = typeof document === 'undefined' ? [] : ['stockRow', 'stockRowOps'].map(id => document.getElementById(id)).filter(Boolean);
   if(!els.length) return;
-  const put = h => els.forEach(e => { e.innerHTML = h; });
+  const put = h => els.forEach(e => { e.innerHTML = h; });   // ว่าง = ไม่มีสมุดสต็อก
   if(!STOCK_LEDGER){ put(''); return; }
-  const list = stockSummary(STOCK_LEDGER, STOCK_LINES, stDateTH(new Date()));
+  stockMovesLoad();
+  const list = stockSummary(STOCK_LEDGER, STOCK_LINES, stDateTH(new Date()), STOCK_MOVES);
   if(!list.length){ put(''); return; }
   const N = v => Math.round(+v || 0).toLocaleString('th-TH');
   const E = v => String(v).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -6586,16 +6606,90 @@ function renderStock(){
     : o.days != null ? `~${N(o.days)} วัน` : '–';
   const tr = o => {
     const how = o.status === 'nocount' ? 'ยังไม่มีแถว "นับสต็อก" ในสมุดสต็อก'
-      : `นับ ${N(o.count)} เมื่อ ${D(o.countDate)}` + (o.ins ? ` ${o.ins > 0 ? '+' : '−'} ของเข้า/ปรับ ${N(Math.abs(o.ins))}` : '') + ` − ขายหลังวันนับ ${N(o.sold)}`;
+      : `นับ ${N(o.count)} เมื่อ ${D(o.countDate)}` + (o.ins ? ` ${o.ins > 0 ? '+' : '−'} ของเข้า/ปรับ ${N(Math.abs(o.ins))}` : '') + (o.out ? ` − เบิก ${N(o.out)}` : '') + ` − ขายหลังวันนับ ${N(o.sold)}`;
     return `<tr title="${E(how)}"><td class="sk-name">${E(o.p)}</td>`
       + `<td class="sk-num sk-left${o.left < 0 ? ' sk-neg' : ''}">${o.status === 'nocount' ? '–' : N(o.left)}</td>`
       + `<td class="sk-num">${N(o.s7)}</td><td class="sk-num">${N(o.mtd)}</td><td class="sk-num">${(o.avg || 0).toLocaleString('th-TH', { maximumFractionDigits: 1 })}</td>`
       + `<td class="sk-state">${state1(o)}</td></tr>`;
   };
-  put(`<div class="st-card"><div class="st-head"><b>สต็อกสินค้า (ชิ้น)</b><span>สมุดสต็อก${last ? ' · แก้ล่าสุด ' + D(last) : ''} · ทั้งบริษัท</span></div>`
+  const html = (`<div class="st-card"><div class="st-head"><b>สต็อกสินค้า (ชิ้น)</b><span>สมุดสต็อก${last ? ' · แก้ล่าสุด ' + D(last) : ''} · ทั้งบริษัท</span></div>`
     + `<div class="sk-wrap"><table class="sk-tbl"><thead><tr><th>สินค้า</th><th class="sk-num">คงเหลือ</th><th class="sk-num">ขาย 7 วัน</th><th class="sk-num">เดือนนี้</th><th class="sk-num">เฉลี่ย/วัน</th><th>พอขายอีก</th></tr></thead>`
     + `<tbody>${list.map(tr).join('')}</tbody></table></div>`
-    + `<div class="st-sub">คงเหลือ = นับล่าสุด + ของเข้า − ขายหลังวันนับ · เฉลี่ยจาก 28 วัน · ชี้ที่ชื่อสินค้าเพื่อดูวิธีคิด</div></div>`);
+    + `<div class="st-sub">คงเหลือ = นับล่าสุด + ของเข้า − เบิก − ขายหลังวันนับ · เฉลี่ยจาก 28 วัน · ชี้ที่ชื่อสินค้าเพื่อดูวิธีคิด</div></div>`);
+  els.forEach(e => { e.innerHTML = e.id === 'stockRowOps' ? html + stockMovesHtml(list, N, E, D) : html; });
+}
+// ---- เบิกสินค้า: ฟอร์ม + ประวัติ (หน้า Operation แท็บสต็อกเท่านั้น) ----
+function stockMovesLoad(force){
+  if(!window.HylmeVault || !HylmeVault.apiMode || !HylmeVault.apiMode() || !HylmeVault.stockMoves) return;
+  if(STOCK_MOVES_STATE === 'loading' || (STOCK_MOVES_STATE && !force)) return;
+  STOCK_MOVES_STATE = 'loading';
+  HylmeVault.stockMoves.load()
+    .then(m => { STOCK_MOVES = m; STOCK_MOVES_STATE = 'ok'; })
+    .catch(e => { STOCK_MOVES_STATE = 'err:' + e.message; })
+    .finally(() => renderStock());
+}
+function stockMovesHtml(list, N, E, D){
+  const api = !!(window.HylmeVault && HylmeVault.apiMode && HylmeVault.apiMode());
+  const today = stDateTH(new Date());
+  let by = '';
+  try{ by = localStorage.getItem('hylme_stock_by') || ''; }catch(e){}
+  const prods = list.map(o => o.p);
+  const err = STOCK_MOVES_STATE.startsWith('err:') ? `<div class="sm-msg sm-bad">โหลดประวัติการเบิกไม่ได้: ${E(STOCK_MOVES_STATE.slice(4))}</div>` : '';
+  const form = !api ? `<div class="sm-msg">เบิกได้เฉพาะหน้าเว็บที่ต่อ database</div>` : `
+    <div class="sm-form">
+      <label>สินค้า<select id="smProd"><option value="">— เลือก —</option>${prods.map(p => `<option>${E(p)}</option>`).join('')}</select></label>
+      <label>จำนวน (ชิ้น)<input id="smQty" type="number" min="1" step="1" inputmode="numeric"></label>
+      <label>เหตุผล<select id="smReason"><option value="">— เลือก —</option>${STOCK_MOVE_REASONS.map(r => `<option>${E(r)}</option>`).join('')}</select></label>
+      <label>วันที่เบิก<input id="smDate" type="date" value="${today}" max="${today}"></label>
+      <label>ผู้เบิก<input id="smBy" value="${E(by)}" placeholder="ชื่อ"></label>
+      <label class="sm-wide">หมายเหตุ<input id="smNote" placeholder="เช่น ให้ลูกค้าคุณ… / ถ่ายรูปโปรโมชัน"></label>
+      <button class="btn primary" id="smSave">➖ บันทึกการเบิก</button>
+    </div><div class="sm-msg" id="smMsg"></div>`;
+  const rows = STOCK_MOVES.slice().sort((a, b) => b.d.localeCompare(a.d) || b.id - a.id).slice(0, 60);
+  const hist = rows.length ? `<table class="sk-tbl sm-tbl"><thead><tr><th>วันที่</th><th>สินค้า</th><th class="sk-num">จำนวน</th><th>เหตุผล</th><th>หมายเหตุ</th><th>ผู้เบิก</th><th></th></tr></thead><tbody>${rows.map(m => `<tr>
+      <td>${D(m.d)}</td><td class="sk-name">${E(m.p)}</td><td class="sk-num">${N(m.q)}</td><td>${E(m.reason)}</td><td>${E(m.note || '')}</td><td>${E(m.by || '-')}</td>
+      <td style="text-align:right">${api ? `<button class="table-toggle" data-smdel="${m.id}">ลบ</button>` : ''}</td></tr>`).join('')}</tbody></table>`
+    : `<div class="sm-msg">${STOCK_MOVES_STATE === 'loading' ? 'กำลังโหลดประวัติการเบิก…' : 'ยังไม่มีการเบิก'}</div>`;
+  return `<div class="st-card sm-card"><div class="st-head"><b>➖ เบิกสินค้า</b><span>ไม่สร้างออเดอร์ ไม่นับยอดขาย · หักจากคงเหลือทันที</span></div>${form}${err}
+    <div class="sm-hist-head">ประวัติการเบิก${STOCK_MOVES.length > rows.length ? ` (ล่าสุด ${rows.length} รายการ)` : ''}</div>${hist}
+    <div class="st-sub">ยอดนับในสมุดสต็อก = ณ สิ้นวัน — การเบิกตั้งแต่วันนับย้อนไปจะไม่ถูกหักซ้ำ</div></div>`;
+}
+async function stockMoveClick(e){
+  const t = e.target.closest('button');
+  if(!t) return;
+  const msg = document.getElementById('smMsg');
+  if(t.id === 'smSave'){
+    const v = id => (document.getElementById(id).value || '').trim();
+    const d = { d: v('smDate'), product: v('smProd'), qty: Number(v('smQty')), reason: v('smReason'), note: v('smNote'), by: v('smBy') };
+    const bad = !d.product ? 'เลือกสินค้า' : !(Number.isInteger(d.qty) && d.qty > 0) ? 'ใส่จำนวนเป็นเลขเต็มมากกว่า 0' : !d.reason ? 'เลือกเหตุผล'
+      : !d.by ? 'ใส่ชื่อผู้เบิก' : !/^\d{4}-\d{2}-\d{2}$/.test(d.d) ? 'เลือกวันที่' : '';
+    if(bad){ msg.className = 'sm-msg sm-bad'; msg.textContent = bad; return; }
+    t.disabled = true; t.textContent = 'กำลังบันทึก…';
+    try{
+      try{ localStorage.setItem('hylme_stock_by', d.by); }catch(err){}
+      const r = await HylmeVault.stockMoves.add(d);
+      STOCK_MOVES.push(r.move);
+      renderStock();
+      const m2 = document.getElementById('smMsg');
+      if(m2){ m2.className = 'sm-msg sm-ok'; m2.textContent = `บันทึกแล้ว ✓ เบิก ${d.product} ${d.qty} ชิ้น (${d.reason})`; }
+    }catch(err){
+      msg.className = 'sm-msg sm-bad'; msg.textContent = 'บันทึกไม่สำเร็จ: ' + err.message;
+      t.disabled = false; t.textContent = '➖ บันทึกการเบิก';
+    }
+  } else if(t.dataset.smdel){
+    const id = Number(t.dataset.smdel), m = STOCK_MOVES.find(x => x.id === id);
+    if(!m) return;
+    const ok = await HylmeVault.dialog({ title:'ลบรายการเบิก?', okText:'ลบ', cancelText:'ไม่ลบ',
+      message:`${m.d} · ${m.p} ${m.q} ชิ้น · ${m.reason}${m.by ? ' · ' + m.by : ''}\nคงเหลือจะกลับมาเท่าก่อนเบิก` });
+    if(!ok) return;
+    let by = '';
+    try{ by = localStorage.getItem('hylme_stock_by') || ''; }catch(err){}
+    try{
+      await HylmeVault.stockMoves.del(id, by);
+      STOCK_MOVES = STOCK_MOVES.filter(x => x.id !== id);
+      renderStock();
+    }catch(err){ HylmeVault.notice('ลบไม่สำเร็จ ❌', err.message); }
+  }
 }
 /* STOCK END */
 
@@ -13731,6 +13825,7 @@ function gosellWire(){
     if(t.dataset.gsoff) gosellSetConfirm(t.dataset.gsoff, t.dataset.gshold === '1' ? undefined : false);
     else if(t.dataset.gsrep !== undefined){ if(t.checked) gosellExcludedReps.delete(t.dataset.gsrep); else gosellExcludedReps.add(t.dataset.gsrep); renderGoSellCard(); }
   });
+  document.getElementById('stockRowOps').addEventListener('click', stockMoveClick);
   const seg = document.getElementById('opsSeg');
   seg.addEventListener('click', e => {
     const t = e.target.closest('button[data-ops]');
@@ -13738,7 +13833,7 @@ function gosellWire(){
     opsTab = t.dataset.ops;
     try{ localStorage.setItem('hylme_ops_tab', opsTab); }catch(err){}
     applyOpsTab();
-    if(opsTab === 'ship') renderGoSellCard(); else if(opsTab === 'stock') renderStock(); else renderReturnsPage();
+    if(opsTab === 'ship') renderGoSellCard(); else if(opsTab === 'stock'){ stockMovesLoad(true); renderStock(); } else renderReturnsPage();
   });
 }
 let opsTab = 'ship';
