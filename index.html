@@ -17,6 +17,10 @@
     width:max-content; max-width:calc(100vw - 32px); padding:10px 14px; border-radius:14px; font-family:var(--font); font-size:13px; line-height:1.45;
     background:var(--surface-2); color:var(--text-primary); border:1px solid var(--border); box-shadow:var(--shadow-card); }
   .live-bar[hidden]{ display:none; }
+  .stale-bar{ margin:0 0 14px; padding:10px 16px; border-radius:12px; font-size:13.5px; font-weight:600; line-height:1.5;
+    background:rgba(230,140,20,.14); border:1px solid rgba(230,140,20,.45); color:#9a5a00; }
+  :root[data-theme="dark"] .stale-bar{ color:#f0b45a; }
+  .stale-bar[hidden]{ display:none; }
   .live-bar .live-dot{ flex:none; width:8px; height:8px; border-radius:50%; background:var(--good); }
   .live-bar .live-go{ flex:none; white-space:nowrap; }
   .live-bar .live-go[hidden]{ display:none; }
@@ -4215,6 +4219,19 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
       <div id="mcPreviewWrap" style="display:none; margin-top:14px;"></div>
       <div id="mcFlaggedWrap" style="display:none; margin-top:14px;"></div>
     </div>
+    <div class="card" style="margin-bottom:14px;" id="gosellCard">
+      <div class="card-head">
+        <div><h3>Export ส่งของผ่าน GoSell</h3><div class="card-sub">ออเดอร์ในช่วงที่เลือกที่มีสินค้าของ GoSell (ตอนนี้ Olive Oil) ลงไฟล์ Excel แบบ export ของ Pancake พร้อมหมายเหตุภายใน — ออเดอร์ที่มีสินค้าอื่นปน ใส่เฉพาะส่วนของ GoSell · ออเดอร์ที่ MC ตั้งจอง ยังอยู่ในไฟล์แต่หมายเหตุขึ้นต้นว่า "⛔ จอง — ยังไม่ส่ง"</div></div>
+      </div>
+      <div id="gosellSummary" style="font-size:13px; color:var(--text-secondary); margin-bottom:14px; line-height:1.9;"></div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn primary" id="btnExportGoSell">ดาวน์โหลด Excel (GoSell)</button>
+        <button class="table-toggle" id="btnGoSellPreview">ดูรายการที่จะ export</button>
+        <button class="table-toggle" id="btnGoSellFlagged">ดูรายการที่ต้องตรวจ / จอง</button>
+      </div>
+      <div id="gosellPreviewWrap" style="display:none; margin-top:14px;"></div>
+      <div id="gosellFlaggedWrap" style="display:none; margin-top:14px;"></div>
+    </div>
 
     <!-- ==================== EXPORT แต้มสมาชิก (UploadPoint_Point&Spending) ==================== -->
     <div class="card" style="margin-bottom:14px;" id="pointCard">
@@ -5396,6 +5413,11 @@ function isPancakeWorkbook(wb){
   });
 }
 // Preserve admin notes, including line breaks; multi-item exports can repeat the same note.
+// {[key]: ตัวเลข} เมื่อไฟล์มีคอลัมน์นี้ · {} เมื่อไม่มี (แยก "ไม่มีคอลัมน์" ออกจาก "เป็น 0")
+function pkRawNum(row, col, key){
+  const v = pkField(row, [col]);
+  return (v === null || String(v).trim() === '') ? {} : { [key]: pkNum(row, [col]) };
+}
 function pkInternalNotes(lines){
   const notes = lines.map(r => String(pkField(r, ['หมายเหตุภายใน']) ?? '')
     .replace(/\r\n?/g, '\n').trim()).filter(Boolean);
@@ -5525,6 +5547,9 @@ function convertPancakeData(wb, fileTag){
       'Lead Purchase Date': dt, 'Create Datetime': dt,
       'Current User Name': rep, 'Lead Intro': leadIntro, 'Source': 'Pancake', 'Status': status,
       'Internal Notes': pkInternalNotes(lines),
+      // Export GoSell (10 ธ.ค. 69): ค่าดิบของ Pancake — ใส่เฉพาะเมื่อไฟล์มีคอลัมน์นั้น (ไฟล์เก่าไม่มี = ใช้ค่าคำนวณแทน)
+      ...pkRawNum(head, 'COD', '__cod'), ...pkRawNum(head, 'ส่วนลด', '__disc'),
+      '__pkSrc': String(pkField(head, ['แหล่งที่มาของการสั่งซื้อ (ชื่อ)','แหล่งที่มาของคำสั่งซื้อ']) || '').trim(),
     });
 
     const lineGross = lines.map(r => {
@@ -5553,7 +5578,7 @@ function convertPancakeData(wb, fileTag){
         'Product Code': sku, 'Product Name': pname,
         'Quantity': qty, 'Unit Price': rv(share / qty),
         'Discount': Math.max(0, discShare), 'Value Before VAT': share,
-        '__grossIncl': grossShares[i],
+        '__grossIncl': grossShares[i], ...pkRawNum(r, 'ราคาต่อหน่วย', '__unitList'),
       });
     });
 
@@ -8917,6 +8942,145 @@ function buildMcRows(leads, products, contactAccountByLead, repeatCtx){
 
   return { rows, skipped, flagged, repeats };
 }
+
+/* GOSELL START — Export ส่งของผ่าน GoSell (owner 10 ธ.ค. 69)
+   ไฟล์หัวตาราง 33 ช่องแบบ export ออเดอร์ของ Pancake (ตัวอย่างจากทีม: HYLME_GoSell_08Dec_Olive_Fulfill.xlsx)
+   - GoSell ส่งเฉพาะสินค้าใน GOSELL_PRODUCTS (ตอนนี้ Olive Oil) — ออเดอร์ที่มีสินค้าอื่นปน ใส่เฉพาะบรรทัดของ GoSell
+     ส่วนที่เหลือส่งจากคลังอื่น (หมายเหตุบอกไว้ + ขึ้นในรายการต้องตรวจ) · ออเดอร์ที่ไม่มีสินค้าของ GoSell ไม่อยู่ในไฟล์
+   - ออเดอร์ที่การ์ด MC ตั้ง "จอง" (นัดวันส่ง / ลูกค้าสั่งซ้ำ / สินค้ายังไม่ติ๊กอนุมัติ) ยังใส่ไฟล์ แต่หมายเหตุภายใน
+     ขึ้นต้นด้วย "⛔ จอง — ยังไม่ส่ง" และสถานะเป็น GOSELL_HOLD_STATUS
+   - ราคาต่อหน่วย = ราคาป้ายของ Pancake, ส่วนลด = ส่วนลดของบิล, COD = ยอดเก็บปลายทางของ Pancake (โอน = 0)
+     ใส่ส่วนลดกับ COD ไว้ที่บรรทัดแรกของออเดอร์เท่านั้น (บรรทัดต่อไปเป็น 0 กันนับซ้ำ)                         */
+const GOSELL_HEADERS = ['ลำดับตัวเลข','รหัสคำสั่งซื้อ','เลขพัสดุ','สถานะ','ลูกค้า','หมายเลขโทรศัพท์','ชื่อผู้รับ','ที่อยู่','ตำบล/แขวง','อำเภอ/เขต','จังหวัด','แหล่งที่มาของคำสั่งซื้อ','สินค้า','รหัสสินค้า','รหัสรุ่น','จำนวน','น้ำหนัก','ราคาต่อหน่วย','ส่วนลด','บันทึกการจัดส่ง','หมายเหตุภายใน','คลังสินค้า','รหัสปรับแต่งการสั่งซื้อ','ชำระล่วงหน้า','โอนเงิน','เงินสด','เปลี่ยนด้วยบัตร','ประเทศ','Sync snappy','ค่าขนส่งเก็บจากลูกค้า','ค่าธรรมเนียม','COD','พนง.จัดการสินค้า'];
+const GOSELL_COL_WIDTHS = { 1:17, 3:18, 4:26, 5:20, 6:26, 7:74, 8:19, 9:24, 10:18, 11:40, 12:58, 13:15, 14:48, 17:19, 20:36 };
+const GOSELL_PRODUCTS = { 'HM-OL-01': 'Hylme Organic Extra Virgin Olive Oil' };   // SKU ที่ GoSell ส่ง -> ชื่อสินค้าในไฟล์
+// แหล่งที่มา: ไฟล์ export ของ Pancake ต่อท้ายชื่อเพจด้วยเลข ID เพจ — ตัวดึงออเดอร์อัตโนมัติไม่มีเลขนี้ จึงเติมจากรายการนี้
+// (2 เพจที่เห็นในไฟล์ตัวอย่างของทีม) · เพจที่ไม่อยู่ในรายการใส่แค่ชื่อ
+const GOSELL_PAGE_IDS = { 'Hylme': '100379779472465', 'Hylme ครบจบเรื่องไขมัน': '516356078238016' };
+const GOSELL_STATUS = 'ยืนยันแล้ว';
+const GOSELL_HOLD_STATUS = 'ยืนยันแล้ว';   // ถ้า GoSell รับสถานะ "จอง" ได้ เปลี่ยนค่านี้ที่เดียว
+const GOSELL_HOLD_MARK = '⛔ จอง — ยังไม่ส่ง';
+
+function gosellSource(raw){
+  const s = String(raw || '').trim(), m = s.match(/^(.*\S)\s*\/\s*(.+)$/);
+  if(!m || /\(\d+\)$/.test(s)) return s;
+  const id = GOSELL_PAGE_IDS[m[2].trim()];
+  return id ? `${s} (${id})` : s;
+}
+function isGoSellItem(p){ return Object.prototype.hasOwnProperty.call(GOSELL_PRODUCTS, String((p && p['Product Code']) || '').trim().toUpperCase()); }
+const gosellR2 = n => Math.round((Number(n) || 0) * 100) / 100;
+const gosellHasNum = v => v !== undefined && v !== null && v !== '' && isFinite(Number(v));
+
+// ที่อยู่ของ Pancake = "บ้านเลขที่ ถนน, ตำบล, อำเภอ, จังหวัด, รหัสไปรษณีย์" -> { sub, dist } | null
+function gosellAddrParts(addr, province){
+  const strip = (s, re) => String(s || '').split('/')[0].replace(re, '').trim();
+  const parts = String(addr || '').split(',').map(s => s.trim()).filter(Boolean);
+  if(parts.length && /^\d{5}$/.test(parts[parts.length - 1])) parts.pop();
+  const prov = strip(province, /^(จ\.|จังหวัด)\s*/);
+  if(prov && parts.length >= 3 && strip(parts[parts.length - 1], /^(จ\.|จังหวัด)\s*/) === prov){
+    parts.pop();
+    const dist = strip(parts.pop(), /^(อ\.|อำเภอ|เขต)\s*/), sub = strip(parts.pop(), /^(ต\.|ตำบล|แขวง)\s*/);
+    if(sub && dist) return { sub, dist };
+  }
+  const z = typeof lookupThaiZip === 'function' ? lookupThaiZip(addr, province) : null;
+  return z && z.sub && z.district ? { sub: z.sub, dist: z.district } : null;
+}
+
+// -> { rows:[{ seq, orderNo, first, hold, ... }], skipped, flagged, nHold, nSplit, units }
+function buildGoSellRows(leads, products, contactAccountByLead, repeatCtx, today){
+  const byLead = {};
+  products.forEach(p => { (byLead[p['Lead ID']] = byLead[p['Lead ID']] || []).push(p); });
+  const rows = [], skipped = [], flagged = [];
+  let seq = 0, nHold = 0, nSplit = 0, units = 0;
+  leads.forEach(lead => {
+    const leadId = lead['Lead ID'];
+    if(isMarketplaceOrder(lead)) return;                       // Shopee/TikTok/MyCloud ส่งเองผ่านแพลตฟอร์ม
+    const all = (byLead[leadId] || []).filter(p => p['Product Code']);
+    const go = all.filter(isGoSellItem);
+    if(!go.length) return;                                     // ไม่มีสินค้าของ GoSell = ไม่ใช่งานของไฟล์นี้
+    const pm = orderPayEdit(lead) || paymentMethod(lead['Lead Intro']);
+    if(pm === 'ไม่ระบุ'){
+      skipped.push({ leadId, name: lead['Lead Name'], reason: 'ไม่รู้ว่า COD หรือโอน — ไม่ใส่ไฟล์ ตรวจออเดอร์ก่อน' });
+      return;
+    }
+    const info = contactAccountByLead.get(leadId) || {};
+    const contact = info.contact, account = info.account;
+    const name = buildRecipientName(lead, contact);
+    const phone = cleanPhone(contact && contact['Phone'], account);
+    // ที่อยู่เต็มแบบที่ Pancake เก็บ (บ้านเลขที่, ตำบล, อำเภอ, จังหวัด, รหัสไปรษณีย์) — ไม่มีค่อยประกอบเอง
+    const address = String((account && account['Address Line 1']) || '').trim() || buildAddress(account);
+    const province = String((account && account['Province']) || '').trim() || resolveProvince(account).province || '';
+    const ap = gosellAddrParts(account && account['Address Line 1'], province) || gosellAddrParts(address, province);
+
+    // ---- จอง: กฎเดียวกับการ์ด MC ----
+    const adminNote = String(lead['Internal Notes'] || '').replace(/\r\n?/g, '\n').trim();
+    const shipHold = mcNoteShipHold(adminNote, today || new Date());
+    const rep = repeatCtx ? mcRepeatOf(lead, go, repeatCtx) : null;
+    const why = [];
+    if(shipHold) why.push(shipHold.text);
+    if(rep && rep.hold) why.push('ลูกค้าสั่งซ้ำ (สินค้าเดิม)');
+    if(!go.every(isSkuApproved)) why.push('สินค้ายังไม่อนุมัติ (ติ๊กในการ์ด MC)');
+    const hold = why.length > 0;
+
+    // ---- ราคา / ส่วนลด / COD ----
+    const qtyOf = p => Number(p['Quantity']) || 0;
+    const raw = gosellHasNum(lead.__disc) && all.every(p => gosellHasNum(p.__unitList));
+    const unitOf = p => raw ? Number(p.__unitList) : (qtyOf(p) > 0 ? gosellR2(itemGross(p) / qtyOf(p)) : 0);
+    const listOf = ps => ps.reduce((a, p) => a + unitOf(p) * qtyOf(p), 0);
+    const allList = listOf(all), goList = listOf(go);
+    const split = go.length < all.length;
+    const orderDisc = raw ? Number(lead.__disc) : 0;
+    const disc = !split ? orderDisc : (allList > 0 ? gosellR2(orderDisc * goList / allList) : 0);
+    const isCod = pm === 'COD (เก็บเงินปลายทาง)';
+    const orderCod = !isCod ? 0 : (Number(lead.__cod) > 0 ? Number(lead.__cod) : orderGross(lead));
+    const netAll = allList - orderDisc, netGo = goList - disc;
+    const cod = !split ? orderCod : (netAll > 0 ? Math.round(orderCod * netGo / netAll) : orderCod);
+
+    const notes = [], check = [];
+    if(hold) notes.push(GOSELL_HOLD_MARK + ': ' + why.join(', '));
+    if(rep) notes.push(rep.text);
+    if(adminNote) notes.push(adminNote);
+    if(split){
+      const others = [...new Set(all.filter(p => !isGoSellItem(p)).map(p => shortProductName(p['Product Name'])))].join(', ');
+      const t = 'แยกส่ง: ออเดอร์นี้มี ' + others + ' ด้วย — ส่งจากคลังอื่น' +
+        (isCod ? ` · COD ในไฟล์นี้ ฿${fmtNum(cod)} จากทั้งบิล ฿${fmtNum(orderCod)} (อีก ฿${fmtNum(orderCod - cod)} เก็บกับพัสดุอีกกล่อง)` : '');
+      notes.push(t); check.push(t);
+    }
+    if(go.some(isPreorderItem)) notes.push('PRE-ORDER (สินค้าพรีออเดอร์)');
+    if(!name) check.push('ไม่มีชื่อผู้รับ'); else if(isMaskedText(name)) check.push('ชื่อผู้รับถูกปิดบัง (มี *)');
+    if(!phone) check.push('ไม่มีเบอร์โทรที่ใช้ได้');
+    if(!address) check.push('ไม่มีที่อยู่');
+    if(!ap) check.push('แยกตำบล/อำเภอจากที่อยู่ไม่ได้ — กรอกเอง');
+    if(!province) check.push('ไม่มีจังหวัด');
+    check.filter(t => !t.startsWith('แยกส่ง')).forEach(t => notes.push(t));
+
+    seq++;
+    if(hold) nHold++;
+    if(split) nSplit++;
+    const orderNo = /^PK-\d+$/.test(leadId) ? Number(leadId.slice(3)) : leadId;
+    go.forEach((p, i) => {
+      const sku = String(p['Product Code']).trim().toUpperCase();
+      units += qtyOf(p);
+      rows.push({
+        seq, orderNo, leadId, first: i === 0, hold,
+        status: hold ? GOSELL_HOLD_STATUS : GOSELL_STATUS,
+        name, phone, address, sub: ap ? ap.sub : '', dist: ap ? ap.dist : '', province,
+        source: gosellSource(lead.__pkSrc), product: GOSELL_PRODUCTS[sku], sku, qty: qtyOf(p),
+        unit: unitOf(p), disc: i === 0 ? disc : 0, cod: i === 0 ? cod : 0,
+        notes: i === 0 ? notes.join('; ') : '',
+      });
+    });
+    if(hold || check.length) flagged.push({ leadId, name, hold, notes: notes.join('; ') });
+  });
+  return { rows, skipped, flagged, nHold, nSplit, units, orders: seq };
+}
+
+// แถวของไฟล์ (เรียงตาม GOSELL_HEADERS)
+function gosellAoa(rows){
+  return rows.map(r => [r.seq, r.orderNo, '', r.status, r.name, r.phone, r.name, r.address, r.sub, r.dist, r.province,
+    r.source, r.product, r.sku, r.product, r.qty, '', r.unit, r.disc, '', r.notes, '', '', '', '', '', '', '', '', '', '', r.cod, '']);
+}
+/* GOSELL END */
 
 // ไฟล์ template ของ MyCloud (v1.4) ฝังไว้เป็น base64 — ใช้ไฟล์ต้นฉบับที่ดาวน์โหลดจาก MC ตรง ๆ
 // ไม่ผ่านการเซฟซ้ำด้วยโปรแกรมอื่น เพื่อให้ไฟล์ที่ export ออกไปเหมือนไฟล์ที่คนกรอกเองทุกประการ
@@ -13201,7 +13365,71 @@ function renderMcCard(){
   flagWrap.innerHTML = flagRowsHtml
     ? `<table class="order-table"><thead><tr><th>สถานะ</th><th>Lead ID</th><th>ชื่อ</th><th>รายละเอียด</th></tr></thead><tbody>${flagRowsHtml}</tbody></table>`
     : `<div style="font-size:12.5px;color:var(--text-muted);">ไม่มีรายการที่ต้องตรวจสอบในช่วงนี้</div>`;
+  renderGoSellCard();
 }
+
+/* GOSELL CARD START — การ์ด Export GoSell (ใช้ช่วงวัน + ผู้ดูแล + ติ๊กอนุมัติสินค้า ชุดเดียวกับการ์ด MC) */
+function gosellBuilt(){
+  const { leads, products } = currentMcData();
+  return buildGoSellRows(leads, products, DATA.contactAccountByLead, mcRepeatCtx(), new Date());
+}
+function renderGoSellCard(){
+  const sum = document.getElementById('gosellSummary');
+  if(!sum || !DATA) return;
+  const p = currentPeriod();
+  const b = gosellBuilt();
+  const names = Object.values(GOSELL_PRODUCTS).join(', ');
+  sum.innerHTML = `
+    <div>${p.label} • พร้อม export <b>${fmtNum(b.orders)}</b> ออเดอร์ (${fmtNum(b.units)} ชิ้น) — สินค้าที่ส่งผ่าน GoSell: ${names}</div>
+    <div>จองไว้ <b>${fmtNum(b.nHold)}</b> ออเดอร์ (อยู่ในไฟล์ หมายเหตุขึ้นต้น "${GOSELL_HOLD_MARK}") • แยกส่ง (มีสินค้าอื่นปน) <b>${fmtNum(b.nSplit)}</b> ออเดอร์</div>
+    <div>ไม่ใส่ไฟล์ <b>${fmtNum(b.skipped.length)}</b> ออเดอร์ — ไม่รู้ว่า COD หรือโอน</div>
+    <div style="font-size:11.5px;color:var(--text-muted);">ใช้ตัวเลือกผู้ดูแลและติ๊กอนุมัติสินค้าของการ์ด MC ด้านบน</div>`;
+  const btn = document.getElementById('btnExportGoSell');
+  btn.disabled = b.orders === 0;
+  btn.style.opacity = b.orders === 0 ? .5 : 1;
+
+  const prevRows = b.rows.map(r => `<tr${r.first ? '' : ' style="color:var(--text-secondary);"'}>
+      <td>${r.first ? r.orderNo : '<span style="opacity:.55">↳ ' + r.orderNo + '</span>'}</td>
+      <td>${r.first ? (r.name || '<span style="color:var(--negative)">— ไม่มีชื่อ —</span>') : ''}</td>
+      <td>${r.first ? [r.sub, r.dist, r.province].filter(Boolean).join(' / ') : ''}</td>
+      <td>${r.sku}</td>
+      <td class="num">${fmtNum(r.qty)}</td>
+      <td class="num">${fmtBahtFull(r.unit)}</td>
+      <td class="num">${r.first ? fmtBahtFull(r.disc) : ''}</td>
+      <td class="num">${r.first ? fmtBahtFull(r.cod) : ''}</td>
+      <td style="white-space:pre-wrap;min-width:220px;">${r.first ? mcNoteHtml(r.notes) : ''}</td>
+    </tr>`).join('');
+  document.getElementById('gosellPreviewWrap').innerHTML = b.rows.length
+    ? `<table class="order-table"><thead><tr><th>เลขออเดอร์</th><th>ชื่อผู้รับ</th><th>ตำบล / อำเภอ / จังหวัด</th><th>SKU</th><th style="text-align:right">จำนวน</th><th style="text-align:right">ราคา/ชิ้น</th><th style="text-align:right">ส่วนลด</th><th style="text-align:right">COD</th><th>หมายเหตุภายใน</th></tr></thead><tbody>${prevRows}</tbody></table>`
+    : `<div style="font-size:12.5px;color:var(--text-muted);">ไม่มีออเดอร์ที่ต้องส่งผ่าน GoSell ในช่วงนี้</div>`;
+
+  const flagRows = [
+    ...b.flagged.map(f => `<tr><td${f.hold ? ' style="color:var(--negative);"' : ''}>${f.hold ? 'จอง' : 'ตรวจ'}</td><td>${f.leadId}</td><td>${f.name || '-'}</td><td style="white-space:pre-wrap;">${mcNoteHtml(f.notes)}</td></tr>`),
+    ...b.skipped.map(s => `<tr><td>ไม่ใส่ไฟล์</td><td>${s.leadId}</td><td>${s.name || '-'}</td><td>${s.reason}</td></tr>`),
+  ].join('');
+  document.getElementById('gosellFlaggedWrap').innerHTML = flagRows
+    ? `<table class="order-table"><thead><tr><th>สถานะ</th><th>Lead ID</th><th>ชื่อ</th><th>รายละเอียด</th></tr></thead><tbody>${flagRows}</tbody></table>`
+    : `<div style="font-size:12.5px;color:var(--text-muted);">ไม่มีรายการที่ต้องตรวจในช่วงนี้</div>`;
+}
+const GOSELL_MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function exportGoSell(){
+  if(!DATA) return;
+  const b = gosellBuilt();
+  if(!b.rows.length){ alert('ไม่มีออเดอร์ที่ต้องส่งผ่าน GoSell ในช่วงที่เลือก'); return; }
+  const ws = XLSX.utils.aoa_to_sheet([GOSELL_HEADERS, ...gosellAoa(b.rows)]);
+  ws['!cols'] = GOSELL_HEADERS.map((_, i) => ({ wch: GOSELL_COL_WIDTHS[i] || 12 }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'ชีต1');
+  const dayObj = state.mode === 'day' ? periodList()[periodIndex()] : null;
+  const d = String((dayObj && dayObj.date) || ymd(new Date())).split('-');
+  XLSX.writeFile(wb, `HYLME_GoSell_${String(Number(d[2])).padStart(2, '0')}${GOSELL_MON[Number(d[1]) - 1]}_Olive.xlsx`);
+  if(b.flagged.length || b.skipped.length){
+    const wrap = document.getElementById('gosellFlaggedWrap'), fbtn = document.getElementById('btnGoSellFlagged');
+    wrap.style.display = ''; fbtn.textContent = 'ซ่อนรายการ';
+    wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+}
+/* GOSELL CARD END */
 
 function renderFooter(){
   const el = document.getElementById('dashFooter');
@@ -14647,6 +14875,14 @@ document.querySelectorAll('.table-toggle[data-target]').forEach(btn => {
 });
 document.getElementById('setSearch').addEventListener('input', runSetSearch);
 document.getElementById('btnExportMc').addEventListener('click', exportMcTemplate);
+document.getElementById('btnExportGoSell').addEventListener('click', exportGoSell);
+[['btnGoSellPreview', 'gosellPreviewWrap', 'ดูรายการที่จะ export'], ['btnGoSellFlagged', 'gosellFlaggedWrap', 'ดูรายการที่ต้องตรวจ / จอง']].forEach(([b, w, label]) => {
+  document.getElementById(b).addEventListener('click', () => {
+    const wrap = document.getElementById(w), showing = wrap.style.display !== 'none';
+    wrap.style.display = showing ? 'none' : 'block';
+    document.getElementById(b).textContent = showing ? label : 'ซ่อนรายการ';
+  });
+});
 document.getElementById('btnExportContact').addEventListener('click', exportContactTemplate);
 document.getElementById('btnExportCallsheet').addEventListener('click', exportCallsheet);
 ['clRowMode','clFmt','clProdMode','clDateFmt','clDash','clNoHead'].forEach(id => {
@@ -17314,6 +17550,25 @@ function renderY12(){
   const sv = document.getElementById('y12TgtSave'); if(sv) sv.onclick = () => { y12SetTarget(document.getElementById('y12Tgt').value); renderY12(); };
 }
 /* Y12 END */
+/* STALE START */
+/* ==================== เตือนเมื่อข้อมูลไม่อัปเดต (เจ้าของ 9 ธ.ค. 69 — ตัว sync พังวันที่ 8 ธ.ค. แล้วไม่มีใครรู้เกือบวัน) ====================
+   ช่วง 09:00–21:00 (เวลาไทย) รอบข้อมูลล่าสุดเก่ากว่า 3 ชม. = เตือน · ตัว sync บันทึกรอบใหม่เฉพาะตอนออเดอร์เปลี่ยน จึงไม่ใช้ 1 ชม.
+   กลางคืนไม่เตือน (ตัว sync หยุดดึง 00:00–07:00) · อยู่หลัง init — ตัวคำนวณของ CRM ไม่รันส่วนนี้ */
+const STALE_MIN = 180, STALE_FROM_H = 9, STALE_TO_H = 21;
+function staleTime(t){
+  if(!t) return NaN;
+  let d = Date.parse(t);
+  if(isNaN(d)) d = Date.parse(String(t).replace(' ', 'T').replace(/(\.\d{3})\d+/, '$1').replace(/([+-]\d\d)$/, '$1:00'));
+  return d;
+}
+function staleInfo(createdAt, nowMs){
+  const t = staleTime(createdAt), now = nowMs == null ? Date.now() : nowMs;
+  if(isNaN(t)) return { stale:false };
+  const mins = Math.floor((now - t) / 60000), h = new Date(now + 7 * 3600e3).getUTCHours();
+  const th = new Date(t + 7 * 3600e3), at = String(th.getUTCHours()).padStart(2, '0') + ':' + String(th.getUTCMinutes()).padStart(2, '0');
+  return { stale: mins >= STALE_MIN && h >= STALE_FROM_H && h < STALE_TO_H, mins, at };
+}
+/* STALE END */
 // ==================== LIVE UPDATE: ข้อมูลรอบใหม่เข้าเองโดยไม่ต้อง refresh (owner 14 พ.ย. 69) ====================
 /* ทุก 1 นาที (และทุกครั้งที่กลับมาที่แท็บนี้) ถาม database ว่ามีรอบใหม่ไหม (/latest ตอบแค่เลขรอบ) — มีแล้วโหลดมาแทนให้เอง
    หน้าเดิม ตัวกรองเดิม วัน/ทีมที่เลือกไว้เดิม ตำแหน่งที่เลื่อนไว้เดิม (ถ้าดูวันล่าสุดอยู่ จะเลื่อนไปวันล่าสุดของรอบใหม่)
@@ -17325,6 +17580,20 @@ function renderY12(){
   if(!window.HylmeVault || !HylmeVault.live || !HylmeVault.apiMode()) return;
   const EVERY = 3 * 60 * 1000, RETRY = 15 * 1000, MAX_BACKOFF = 10 * 60 * 1000;   // ทุก 3 นาที (17 พ.ย. 69: ย้ายไป Supabase — ประหยัดโควตา)
   let clean = null, busy = false, timer = null, stopped = false, lastCheck = 0, failures = 0, bar = null, toastTimer = null;
+  let newestAt = null, staleEl = null;   // เวลาของรอบล่าสุดที่ database มี (รอบที่โหลดอยู่ หรือรอบใหม่ที่ยังไม่โหลดทับ)
+  function checkStale(){
+    const cur = HylmeVault.live.current();
+    const at = [newestAt, cur && cur.created_at].filter(Boolean).sort((a, b) => staleTime(b) - staleTime(a))[0];
+    const s = staleInfo(at);
+    if(!staleEl){
+      if(!s.stale) return;
+      staleEl = document.createElement('div'); staleEl.className = 'stale-bar'; staleEl.setAttribute('role', 'alert');
+      const top = document.querySelector('.wrap > .topbar');
+      if(top) top.insertAdjacentElement('afterend', staleEl); else document.body.prepend(staleEl);
+    }
+    staleEl.hidden = !s.stale;
+    if(s.stale) staleEl.textContent = '⚠ ข้อมูลล่าสุดเป็นรอบ ' + s.at + ' น. (' + Math.floor(s.mins / 60) + ' ชม. ' + (s.mins % 60) + ' นาทีก่อน) — ตัวดึงออเดอร์อัตโนมัติอาจหยุดทำงาน ตัวเลขอาจยังไม่รวมออเดอร์ล่าสุด แจ้งผู้ดูแลให้เช็ก';
+  }
 
   // ลายนิ้วมือของสิ่งที่ผู้ดูแลแก้ในหน้าได้ (ไฟล์ที่อัปโหลด / แก้ไขออเดอร์ / ทะเบียนยกเลิก / ไฟล์ตีคืน) — ต่างจากตอนโหลด = มีของค้าง
   function sig(){
@@ -17415,12 +17684,14 @@ function renderY12(){
     if(stopped) return;
     const cur = HylmeVault.live.current();
     // ยังโหลดครั้งแรกไม่เสร็จ / แท็บไม่ได้เปิดดูอยู่ (กลับมาเมื่อไหร่ค่อยถาม) / กำลังโหลดอยู่
+    if(cur) checkStale();
     if(busy || !cur || clean === null || document.hidden){ schedule(EVERY); return; }
     busy = true; lastCheck = Date.now();
     let next = EVERY;
     try{
       const j = await HylmeVault.live.latest();
       failures = 0;
+      if(j && j.created_at) newestAt = j.created_at;
       if(Number(j.id) > Number(cur.id)){
         if(blocked()) next = RETRY;
         else if(dirty() || backendOpen()) showBar('มีข้อมูลรอบใหม่ (' + hhmm(j.created_at) + ' น.) — ยังไม่โหลดทับ เพราะในหน้านี้มีงานที่ยังไม่บันทึก / เปิดหลังบ้านอยู่', true);
@@ -17434,12 +17705,13 @@ function renderY12(){
       // รหัสหมดอายุ / API ยังไม่มี /latest -> หยุดถาม (กด refresh เองได้ตามเดิม) · เน็ตหลุด -> ถามห่างขึ้นเรื่อยๆ
       if(e.status === 401 || e.status === 403 || (e.status === 404 && /ไม่พบ/.test(e.message || ''))){ stopped = true; console.info('live update หยุด:', e.message); }
       else{ failures++; next = Math.min(EVERY * Math.pow(2, failures), MAX_BACKOFF); console.warn('live update:', e.message); }
-    }finally{ busy = false; }
+    }finally{ busy = false; checkStale(); }
     schedule(next);
   }
   const wake = () => { if(!document.hidden && Date.now() - lastCheck > RETRY) schedule(500); };
   document.addEventListener('visibilitychange', wake);
   window.addEventListener('focus', wake);
   schedule(EVERY);
+  setTimeout(() => { try{ checkStale(); }catch(e){} }, 8000);   // เตือนข้อมูลเก่าได้ตั้งแต่เปิดหน้า ไม่ต้องรอรอบแรก 3 นาที
 })();
 </script></body></html>
