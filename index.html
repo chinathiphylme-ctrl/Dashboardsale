@@ -8283,7 +8283,7 @@ function collectPageStat(periodDates){
   const files = (DATA && DATA.pageStatFiles) || [];
   if(!files.length) return null;
   const D = new Set(periodDates || []);
-  const used = new Set(), perPage = {}, daily = {}, skipped = [];
+  const used = new Set(), perPage = {}, daily = {}, skipped = [], cuts = [];
   let combo = null;
   const ranked = files.map(f => {
     const inDates = f.dateList.filter(d => D.has(d));
@@ -8296,7 +8296,8 @@ function collectPageStat(periodDates){
     const keys = x.f.pages.length ? x.f.pages.map(p => p.key) : ['fb_hylme'];
     if(x.inDates.some(d => keys.some(k => used.has(d + '|' + k)))){ skipped.push(x.f.file); return; }
     x.inDates.forEach(d => keys.forEach(k => used.add(d + '|' + k)));
-    x.inDates.forEach(d => { const m = x.f.byTime[d]; if(m) psAdd(daily[d] = daily[d] || psBlank(), m); });
+    x.inDates.forEach(d => { const m = x.f.byTime[d]; if(m) psAdd(daily[d] = daily[d] || psBlank(), m);
+      if(m && m.cut && m.cut.length) cuts.push({ d, key: keys[0], page: (x.f.pages[0] || {}).name || '', list: m.cut }); });
     if(x.contained && Object.keys(x.f.byPage).length){
       for(const k in x.f.byPage) psAdd(perPage[k] = perPage[k] || psBlank(), x.f.byPage[k]);
     } else if(keys.length === 1){
@@ -8313,10 +8314,16 @@ function collectPageStat(periodDates){
   if(!dates.length) return { empty:true, files:files.length };
   const total = psBlank(); dates.forEach(d => psAdd(total, daily[d]));
   return {
-    total, perPage, daily, dates, skipped,
+    total, perPage, daily, dates, skipped, cuts,
     combo: combo ? { keys:Array.from(combo.keys), m:combo.m, files:combo.files || [] } : null,
     coverage: dates.length + '/' + (periodDates || []).length,
   };
+}
+// ชั่วโมง broadcast ที่ตัวดึงสถิติตัดออก (owner 11 ธ.ค. 69) -> บรรทัดบอกในการ์ด Conversion
+function psCutNote(cuts, inTeam){
+  const L = (cuts || []).filter(c => inTeam(c.key)).flatMap(c => c.list.map(h =>
+    `${fmtDM(new Date(c.d + 'T00:00:00'))} ${String(h.hour).slice(11, 16)} น. เพจ${c.page}: แชทใหม่ ${fmtNum(h.chatNew)} • แชทจากเพจ ${fmtNum(h.chatPage)}`));
+  return L.length ? `<br>• <b>ตัดชั่วโมงที่เป็น broadcast ออกจากการคิด Conversion</b> (แชทจากเพจพุ่งในชั่วโมงเดียว ไม่ใช่ลูกค้าทักเข้ามาเอง): ${L.join(' · ')}` : '';
 }
 const psConv = m => (m && m.chatNew) ? m.orders / m.chatNew : null;   // ตัวหาร = แชทใหม่
 
@@ -14043,6 +14050,7 @@ function renderPageConversion(){
     }
   }
 
+  const cutNote = psCutNote(ps.cuts, inTeam);
   const skipNote = ps.skipped.length
     ? `<br>• ข้ามไฟล์ที่ข้อมูลทับซ้อนกับไฟล์อื่น (กันนับซ้ำ): <b>${ps.skipped.join(', ')}</b>` : '';
   const covNote = ps.dates.length < (p.dates || []).length
@@ -14079,7 +14087,7 @@ function renderPageConversion(){
       • <b>แชทใหม่</b> = ห้องแชทใหม่ในวันนั้น (ตัวหารของ Conversion) • <b>ลูกค้าใหม่</b> = คนที่ทักเข้ามาครั้งแรกในวันนั้น (แสดงไว้อ้างอิง ไม่ได้ใช้คิด Conversion) • <b>ยอดออเดอร์</b> = ออเดอร์ที่เกิดในเพจนั้น (ตัวเลขของ Pancake เอง)<br>
       • ตัวเลขนี้จะไม่ตรงกับคอลัมน์ % ในไฟล์ Pancake เป๊ะ ๆ เพราะ Pancake คิด % <b>รายวัน</b> แล้วเอามาบวกกัน (ในชีต by_page จึงทะลุ 100%) ระบบนี้คิดใหม่จากผลรวมจริง<br>
       • <b>ปิดการขาย (แอดมิน)</b> = ออเดอร์ที่ระบุเพจได้จากไฟล์ leads — ใช้เป็นตัวตั้งของ Conversion<br>
-      • แถว “รวม” นับเฉพาะเพจของแอดมินในตารางนี้ จึงน้อยกว่าออเดอร์ทั้งหมดในไฟล์ leads (${fmtNum(p.orders)} รายการ) ที่รวมออเดอร์ซึ่ง Lead Intro ระบุเพจไม่ได้ไว้ด้วย${covNote}${skipNote}
+      • แถว “รวม” นับเฉพาะเพจของแอดมินในตารางนี้ จึงน้อยกว่าออเดอร์ทั้งหมดในไฟล์ leads (${fmtNum(p.orders)} รายการ) ที่รวมออเดอร์ซึ่ง Lead Intro ระบุเพจไม่ได้ไว้ด้วย${covNote}${cutNote}${skipNote}
     </div>`);
 }
 

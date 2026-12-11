@@ -10,6 +10,22 @@ const API = 'https://pages.fm/api/v1';
 const FIELDS = { newCust: 'new_customer_count', phoneAll: 'phone_number_count', phoneNew: 'uniq_phone_number_count',
   cmtCust: 'customer_comment_count', chatCust: 'customer_inbox_count', cmtPage: 'page_comment_count', chatPage: 'page_inbox_count',
   chatNew: 'new_inbox_count', chatOld: 'inbox_interactive_count' };
+// ชั่วโมงที่เป็น broadcast (owner 11 ธ.ค. 69: 3 ธ.ค. เพจไขมัน broadcast ทำให้ "แชทใหม่" 2,137 ในชั่วโมงเดียว -> ตัดชั่วโมงนั้นออก)
+// = แชทจากเพจในชั่วโมงนั้น >= 1,000 และ >= 10 เท่าของค่ากลางชั่วโมงอื่น และดันแชทใหม่ขึ้น (>= 20)
+//   broadcast หาลูกค้าเก่าที่ไม่ได้ทำให้แชทใหม่พุ่ง ไม่ตัด (แชทใหม่ของชั่วโมงนั้นยังเป็นของจริง)
+// ยอดออเดอร์มาเป็นรายวัน ไม่ได้ตัด
+export const CUT_REV = 1;          // วันที่คิดแบบตัดชั่วโมงแล้วมี cr = CUT_REV · วันเก่าที่ยังไม่มี -> ถามใหม่ (รอบละไม่เกิน maxNew วัน ใหม่ -> เก่า)
+export function broadcastHours(rows) {
+  const out = new Set();
+  rows.forEach((h, i) => {
+    const pg = Number(h.page_inbox_count) || 0, nw = Number(h.new_inbox_count) || 0;
+    if (pg < 1000 || nw < 20) return;
+    const others = rows.filter((_, j) => j !== i).map((x) => Number(x.page_inbox_count) || 0).sort((a, b) => a - b);
+    const med = others.length ? others[Math.floor(others.length / 2)] : 0;
+    if (pg >= 10 * Math.max(med, 1)) out.add(i);
+  });
+  return out;
+}
 const blank = () => ({ newCust: 0, phoneAll: 0, phoneNew: 0, cmtCust: 0, chatCust: 0, cmtPage: 0, chatPage: 0, chatNew: 0, chatOld: 0, orders: 0 });
 // ชื่อเพจ -> key เดียวกับ psPageKey ของหน้าเว็บ
 export function pageKey(name) {
@@ -48,7 +64,7 @@ export async function pageStatFiles({ get = defaultGet, token, prevFiles = [], f
   const out = []; let asked = 0, failed = 0;
   for (const p of pages) {
     const byTime = Object.assign({}, prevBy[p.id] || {});
-    const want = all.filter((d) => recent.has(d) || !byTime[d]);
+    const want = all.filter((d) => recent.has(d) || !byTime[d] || (byTime[d].cr || 0) < CUT_REV);
     const todo = want.filter((d) => recent.has(d)).concat(want.filter((d) => !recent.has(d)).reverse().slice(0, maxNew));
     for (const d of todo) {
       const dr = `${dmy(d)} 00:00:00 - ${dmy(d)} 23:59:59`;
@@ -56,8 +72,13 @@ export async function pageStatFiles({ get = defaultGet, token, prevFiles = [], f
       const e = await get(`${API}/pages/${p.id}/statistics/customer_engagements`, { access_token: token, date_range: dr });
       asked++;
       if (!s || !Array.isArray(s.data) || !e) { failed++; continue; }    // keep the old number for that day
-      const m = blank();
-      for (const h of s.data) for (const k in FIELDS) m[k] += Number(h[FIELDS[k]]) || 0;
+      const m = blank(), bc = broadcastHours(s.data);
+      s.data.forEach((h, i) => {
+        if (bc.has(i)) { (m.cut = m.cut || []).push({ hour: String(h.hour || ''), chatNew: Number(h.new_inbox_count) || 0, newCust: Number(h.new_customer_count) || 0,
+          chatPage: Number(h.page_inbox_count) || 0, phoneNew: Number(h.uniq_phone_number_count) || 0 }); return; }
+        for (const k in FIELDS) m[k] += Number(h[FIELDS[k]]) || 0;
+      });
+      m.cr = CUT_REV;
       m.orders = (e.users_engagements || []).reduce((n, u) => n + (Number(u.order_count) || 0), 0);
       byTime[d] = m;
       if (pause) await new Promise((r) => setTimeout(r, pause));

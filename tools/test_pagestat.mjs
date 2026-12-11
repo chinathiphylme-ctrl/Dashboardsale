@@ -43,5 +43,41 @@ ok(h2.pageStat.dateList[0] === '2026-11-10' && h2.pageStat.dateList.length === 1
 // token problem: keep the previous files, report it
 const r3 = await pageStatFiles({ get: async () => null, token: 't', prevFiles: r2.files, from: '2026-11-10', today, maxNew: 5 });
 ok(r3.files === r2.files && /token|อ่านรายชื่อเพจไม่ได้/.test(r3.warn || ''), 'API down / token expired: keep what we have, with a warning');
+
+// ---- broadcast hour (owner 11 Dec 2026: on 3 Dec a broadcast put 2,137 "new chats" in one hour on the ไขมัน page — cut that hour) ----
+const H0 = { new_customer_count: 1, new_inbox_count: 1, customer_inbox_count: 5, phone_number_count: 0, uniq_phone_number_count: 0,
+  customer_comment_count: 0, page_comment_count: 0, page_inbox_count: 20, inbox_interactive_count: 2 };
+const BC = { new_customer_count: 2088, new_inbox_count: 2137, customer_inbox_count: 1885, phone_number_count: 150, uniq_phone_number_count: 146,
+  customer_comment_count: 0, page_comment_count: 0, page_inbox_count: 34141, inbox_interactive_count: 50 };
+const OLDBC = { ...H0, page_inbox_count: 5000, new_inbox_count: 2, new_customer_count: 2 };      // broadcast to old customers: no new-chat spike
+const bcCalls = [];
+const bcGet = async (url, params) => {
+  bcCalls.push(url + ' ' + (params.date_range || ''));
+  if (url.endsWith('/pages')) return { categorized: { activated: [PAGES[2]] } };
+  const d = (params.date_range || '').slice(0, 10);
+  if (url.endsWith('/statistics/page')) {
+    const hrs = [10, 11, 15].map((h) => ({ ...H0, hour: `x${h}` }));
+    if (d === '03/12/2026') hrs.push({ ...BC, hour: '2026-12-03T21:00:00' });
+    if (d === '05/12/2026') hrs.push({ ...OLDBC, hour: '2026-12-05T20:00:00' });
+    return { data: hrs };
+  }
+  if (url.endsWith('/statistics/customer_engagements')) return { users_engagements: [{ order_count: 11 }] };
+  return null;
+};
+const oldFile = { name: STAT_NAME + ' · Hylme ครบจบเรื่องไขมัน', kind: 'pagestat', autoSync: 'pancake-pagestat',
+  pageStat: { pages: [{ id: PAGES[2].id, name: PAGES[2].name, key: 'fb_kaimun' }], byTime: { '2026-12-03': { newCust: 2090, chatNew: 2140, chatPage: 34435, orders: 11 },
+    '2026-12-04': { newCust: 18, chatNew: 18, chatPage: 955, orders: 12 } } } };
+const rb = await pageStatFiles({ get: bcGet, token: 't', prevFiles: [oldFile], from: '2026-12-01', today: '2026-12-11', maxNew: 40, pause: 0 });
+const kb = rb.files[0], d3 = kb.pageStat.byTime['2026-12-03'], d5 = kb.pageStat.byTime['2026-12-05'];
+ok(d3 && d3.chatNew === 3 && d3.newCust === 3 && d3.chatPage === 60 && d3.phoneNew === 0 && d3.orders === 11, 'broadcast hour cut: 3 Dec keeps the other hours only (orders are per day, kept): ' + JSON.stringify(d3));
+ok(Array.isArray(d3.cut) && d3.cut.length === 1 && d3.cut[0].hour === '2026-12-03T21:00:00' && d3.cut[0].chatNew === 2137 && d3.cut[0].newCust === 2088 && d3.cut[0].chatPage === 34141,
+  'what was cut is kept on the day (for the card note)');
+ok(d5 && d5.chatPage === 5060 && d5.chatNew === 5 && !d5.cut && d5.cr === 1, 'broadcast to old customers (no new-chat spike) is not cut');
+ok(d3.cr === 1 && kb.pageStat.byTime['2026-12-04'].cr === 1 && bcCalls.some((c) => c.includes('03/12/2026')) && bcCalls.some((c) => c.includes('04/12/2026')), 'older days counted before the cut are asked again (marked cr)');
+const capped = await pageStatFiles({ get: bcGet, token: 't', prevFiles: [oldFile], from: '2026-12-01', today: '2026-12-11', maxNew: 2, pause: 0 });
+ok(capped.files[0].pageStat.byTime['2026-12-03'].cr === undefined && capped.files[0].pageStat.byTime['2026-12-08'], 'the re-ask of old days is capped by maxNew (newest first), the rest come in later runs');
+bcCalls.length = 0;
+await pageStatFiles({ get: bcGet, token: 't', prevFiles: rb.files, from: '2026-12-01', today: '2026-12-11', maxNew: 40, pause: 0 });
+ok(!bcCalls.some((c) => c.includes('03/12/2026')) && bcCalls.some((c) => c.includes('11/12/2026')), 'after that only the last 3 days again');
 console.log(bad ? `${bad} FAILED` : 'all passed');
 process.exit(bad ? 1 : 0);
