@@ -6,9 +6,14 @@ let bad = 0;
 const ok = (c, m) => { if (!c) { bad++; console.log('FAIL', m); } else console.log('ok  ', m); };
 const a = html.indexOf('/* PRODUCT SHARE START'), b = html.indexOf('/* PRODUCT SHARE END */');
 ok(a > 0 && b > a, 'block present');
+// 11 Dec 2026: the page already had a donutArc (channel pie, radians) declared later — it silently replaced ours
+const names = [...html.slice(a, b).matchAll(/function\s+([A-Za-z_$][\w$]*)\s*\(/g)].map(m => m[1]);
+const count = (n) => [...html.matchAll(/function\s+([A-Za-z_$][\w$]*)\s*\(/g)].filter(m => m[1] === n).length;
+names.forEach(n => ok(count(n) === 1, `function ${n} declared once in the page`));
+ok(/data-view="share"[^>]*>สัดส่วน</.test(html) && /data-view="units"[^>]*>ชิ้น</.test(html), 'short toggle labels (no wrap on phones)');
 const ctx = {};
 vm.createContext(ctx);
-vm.runInContext(html.slice(a, b) + '\nthis.S = productShareSlices; this.arc = donutArc; this.pct = psPct; this.esc = psEsc;', ctx);
+vm.runInContext(html.slice(a, b) + '\nthis.S = productShareSlices; this.arc = psArc; this.pct = psPct; this.esc = psEsc;', ctx);
 const r = ctx.S([
   { product: 'Gluta Collagen', revenue: 1000, units: 2 },
   { product: 'Daily Oils Blend', revenue: 3000, units: 6 },

@@ -3922,8 +3922,8 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
           <div><h3>สินค้าที่ขาย (แยกตามชนิด)</h3><div class="card-sub" id="productSub">จำนวนหน่วยที่จัดส่งในช่วงที่เลือก</div></div>
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
             <div class="seg" id="productViewSeg" style="padding:2px;">
-              <button data-view="share" class="active" style="padding:6px 11px; font-size:12px;">สัดส่วนยอดขาย</button>
-              <button data-view="units" style="padding:6px 11px; font-size:12px;">จำนวนชิ้น</button>
+              <button data-view="share" class="active" style="padding:6px 11px; font-size:12px;" title="สัดส่วนยอดขาย (฿)">สัดส่วน</button>
+              <button data-view="units" style="padding:6px 11px; font-size:12px;" title="จำนวนชิ้น">ชิ้น</button>
             </div>
             <button class="table-toggle" data-target="productTableWrap">ดูตาราง</button>
           </div>
@@ -12613,8 +12613,8 @@ function productShareSlices(products){
   rows.forEach(r => { r.share = total ? r.revenue / total : 0; r.a0 = a; a += r.share * 360; r.a1 = a; });
   return { rows, total, zero };
 }
-// วงแหวน 1 ชิ้น: มุมเป็นองศา 0 = 12 นาฬิกา หมุนตามเข็ม
-function donutArc(cx, cy, ro, ri, a0, a1){
+// วงแหวน 1 ชิ้น: มุมเป็นองศา 0 = 12 นาฬิกา หมุนตามเข็ม (ชื่อ psArc — หน้านี้มี donutArc ของวงช่องทางอยู่แล้ว ใช้เรเดียน)
+function psArc(cx, cy, ro, ri, a0, a1){
   const pt = (r, a) => { const t = (a - 90) * Math.PI / 180; return (cx + r * Math.cos(t)).toFixed(2) + ' ' + (cy + r * Math.sin(t)).toFixed(2); };
   const lg = (a1 - a0) > 180 ? 1 : 0;
   return `M${pt(ro,a0)}A${ro} ${ro} 0 ${lg} 1 ${pt(ro,a1)}L${pt(ri,a1)}A${ri} ${ri} 0 ${lg} 0 ${pt(ri,a0)}Z`;
@@ -12627,7 +12627,7 @@ function renderProductShare(el, products){
   const col = r => productColorMap[r.product] || OTHER_COLOR;
   const paths = rows.map((r, i) => {
     const segs = (r.a1 - r.a0) >= 359.99 ? [[r.a0, r.a0 + 180], [r.a0 + 180, r.a1]] : [[r.a0, r.a1]];
-    return segs.map(g => `<path data-i="${i}" d="${donutArc(100, 100, 92, 58, g[0], g[1])}" fill="${col(r)}" stroke="var(--surface-2)" stroke-width="2" stroke-linejoin="round"></path>`).join('');
+    return segs.map(g => `<path data-i="${i}" d="${psArc(100, 100, 92, 58, g[0], g[1])}" fill="${col(r)}" stroke="var(--surface-2)" stroke-width="2" stroke-linejoin="round"></path>`).join('');
   }).join('');
   const list = rows.map((r, i) => `<div class="ps-row${state.productFocus === r.product ? ' active' : ''}" data-i="${i}" role="button" tabindex="0" title="กดเพื่อ Focus ${psEsc(r.product)}">`
     + `<span class="ps-rk">${i + 1}</span><i style="background:${col(r)}"></i><span class="ps-name">${psEsc(r.product)}</span>`
