@@ -13291,18 +13291,20 @@ function chanToggle(key){
   renderChannelHeatmap();
 }
 // แถว "รวม Facebook" (owner 11 ธ.ค. 69: "ถ้า 2 เพจรวมกัน ได้ประมาณเท่าไหร่") — สัดส่วนคิดจากยอดรวม ไม่ใช่ค่าเฉลี่ยของแต่ละเพจ
+// รวมเฉพาะเพจที่มีค่าโฆษณา (owner 11 ธ.ค. 69: "ต้องรวมแค่ 2 เพจที่มี cost") — เพจที่ไม่ได้ยิงแอด เช่น นอน ไม่รวม
 function chanFbTotal(stats){
-  const fb = stats.filter(s => /^Facebook\b/i.test(String(s.channel || '')));
+  const fbAll = stats.filter(s => /^Facebook\b/i.test(String(s.channel || '')));
+  const fb = fbAll.filter(s => +s.mktCost > 0);
   if(fb.length < 2) return null;
   const sum = k => fb.reduce((a, s) => a + (+s[k] || 0), 0);
   const has = k => fb.some(s => s[k] != null);
-  const t = { channel: `รวม Facebook (${fb.length} เพจ)`, orders: sum('orders'), sales: sum('sales'), units: sum('units'),
+  const t = { channel: `รวม Facebook ที่มีค่าโฆษณา (${fb.length} เพจ)`, orders: sum('orders'), sales: sum('sales'), units: sum('units'),
     mktCost: has('mktCost') ? sum('mktCost') : null, mktInq: has('mktInq') ? sum('mktInq') : null, mktPct: null, cpi: null, cpo: null, roas: null };
   t.aov = t.orders ? t.sales / t.orders : 0;
   t.upo = t.orders ? t.units / t.orders : 0;
   if(t.mktCost != null && t.sales > 0) t.mktPct = t.mktCost / t.sales * 100;
   if(t.mktCost > 0){ if(t.mktInq > 0) t.cpi = t.mktCost / t.mktInq; if(t.orders > 0) t.cpo = t.mktCost / t.orders; t.roas = t.sales / t.mktCost; }
-  return { row: t, after: fb[fb.length - 1].channel };
+  return { row: t, after: fbAll[fbAll.length - 1].channel };
 }
 function renderChannelHeatmap(){
   const p = currentPeriod();
