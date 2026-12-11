@@ -1325,6 +1325,21 @@
   .trend-bar-value{ font-size:11px; color:var(--text-primary); font-weight:700; position:absolute; top:-20px; left:50%; transform:translateX(-50%); white-space:nowrap; }
 
   .hbar-row{ display:grid; grid-template-columns:1fr 1fr 74px; align-items:center; gap:10px; margin-bottom:10px; }
+  /* PRODUCT SHARE CSS — สัดส่วนยอดขายตามสินค้า (owner 11 ธ.ค. 69) */
+  .ps-wrap{ display:flex; gap:18px; align-items:center; flex-wrap:wrap; }
+  .ps-svg{ width:190px; height:190px; flex:0 0 auto; display:block; margin:0 auto; overflow:visible; }
+  .ps-svg path{ cursor:pointer; transition:opacity .15s; }
+  .ps-svg.dim path{ opacity:.3; } .ps-svg.dim path.hl{ opacity:1; }
+  .ps-c1{ font-size:11px; fill:var(--text-muted); } .ps-c2{ font-size:16px; font-weight:700; fill:var(--text-primary); }
+  .ps-list{ flex:1 1 230px; min-width:0; }
+  .ps-row{ display:grid; grid-template-columns:18px 10px minmax(0,1fr) auto auto; gap:8px; align-items:center; padding:5px 6px; border-radius:8px; font-size:12.5px; cursor:pointer; }
+  .ps-row .ps-rk{ color:var(--text-muted); font-size:11px; text-align:right; font-variant-numeric:tabular-nums; }
+  .ps-row i{ width:10px; height:10px; border-radius:3px; display:block; }
+  .ps-row:hover, .ps-row.hl{ background:var(--surface-1); } .ps-row.active{ box-shadow:inset 0 0 0 1px var(--border); }
+  .ps-name{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-primary); }
+  .ps-pct{ font-weight:700; min-width:46px; text-align:right; font-variant-numeric:tabular-nums; color:var(--text-primary); }
+  .ps-amt{ min-width:72px; text-align:right; font-variant-numeric:tabular-nums; color:var(--text-secondary); }
+  .ps-note{ font-size:11.5px; color:var(--text-muted); margin-top:6px; }
   .hbar-row .name{ font-size:12.5px; color:var(--text-primary); font-weight:600; white-space:normal; line-height:1.3; }
   .hbar-track{ height:16px; background:var(--surface-1); border-radius:6px; position:relative; overflow:hidden; }
   .hbar-fill{ height:100%; border-radius:6px; min-width:3px; }
@@ -3906,6 +3921,10 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
         <div class="card-head">
           <div><h3>สินค้าที่ขาย (แยกตามชนิด)</h3><div class="card-sub" id="productSub">จำนวนหน่วยที่จัดส่งในช่วงที่เลือก</div></div>
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <div class="seg" id="productViewSeg" style="padding:2px;">
+              <button data-view="share" class="active" style="padding:6px 11px; font-size:12px;">สัดส่วนยอดขาย</button>
+              <button data-view="units" style="padding:6px 11px; font-size:12px;">จำนวนชิ้น</button>
+            </div>
             <button class="table-toggle" data-target="productTableWrap">ดูตาราง</button>
           </div>
         </div>
@@ -12577,20 +12596,83 @@ function renderProductFocusBar(){
   const b=el.querySelector('.pf-clear'); if(b) b.onclick=()=>setProductFocus('');
 }
 
+/* PRODUCT SHARE START — วงกลมสัดส่วนยอดขายตามสินค้า (owner 11 ธ.ค. 69: "อยากรู้ว่าสินค้าไหนขายดี อันไหนขายไม่ดี")
+   ยอดขาย = เงินที่เก็บได้จริง (pr.revenue เดียวกับตาราง) · สินค้ายอด 0 บาท (ของแถม) ไม่อยู่ในวง แต่บอกไว้ใต้รายการ
+   สีตามสินค้า (productColorMap) ไม่ใช่ตามอันดับ · รายการข้างวงเรียงจากขายดีไปขายน้อย */
+let productView = '';
+function productViewNow(){
+  if(!productView){ try{ productView = localStorage.getItem('hylme.productView') === 'units' ? 'units' : 'share'; }catch(e){ productView = 'share'; } }
+  return productView;
+}
+function productShareSlices(products){
+  const all = (products || []).map(p => ({ product:String(p.product || ''), revenue:Math.max(0, Number(p.revenue) || 0), units:Number(p.units) || 0 }));
+  const rows = all.filter(r => r.revenue > 0).sort((a,b) => (b.revenue - a.revenue) || a.product.localeCompare(b.product));
+  const zero = all.filter(r => r.revenue <= 0 && r.units > 0).map(r => r.product);
+  const total = rows.reduce((t,r) => t + r.revenue, 0);
+  let a = 0;
+  rows.forEach(r => { r.share = total ? r.revenue / total : 0; r.a0 = a; a += r.share * 360; r.a1 = a; });
+  return { rows, total, zero };
+}
+// วงแหวน 1 ชิ้น: มุมเป็นองศา 0 = 12 นาฬิกา หมุนตามเข็ม
+function donutArc(cx, cy, ro, ri, a0, a1){
+  const pt = (r, a) => { const t = (a - 90) * Math.PI / 180; return (cx + r * Math.cos(t)).toFixed(2) + ' ' + (cy + r * Math.sin(t)).toFixed(2); };
+  const lg = (a1 - a0) > 180 ? 1 : 0;
+  return `M${pt(ro,a0)}A${ro} ${ro} 0 ${lg} 1 ${pt(ro,a1)}L${pt(ri,a1)}A${ri} ${ri} 0 ${lg} 0 ${pt(ri,a0)}Z`;
+}
+function psEsc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function psPct(x){ const v = x * 100; return (v >= 10 ? v.toFixed(0) : v.toFixed(1)) + '%'; }
+function renderProductShare(el, products){
+  const { rows, total, zero } = productShareSlices(products);
+  if(!rows.length){ el.innerHTML = '<div class="ps-note">ไม่มียอดขายในช่วงที่เลือก</div>'; return; }
+  const col = r => productColorMap[r.product] || OTHER_COLOR;
+  const paths = rows.map((r, i) => {
+    const segs = (r.a1 - r.a0) >= 359.99 ? [[r.a0, r.a0 + 180], [r.a0 + 180, r.a1]] : [[r.a0, r.a1]];
+    return segs.map(g => `<path data-i="${i}" d="${donutArc(100, 100, 92, 58, g[0], g[1])}" fill="${col(r)}" stroke="var(--surface-2)" stroke-width="2" stroke-linejoin="round"></path>`).join('');
+  }).join('');
+  const list = rows.map((r, i) => `<div class="ps-row${state.productFocus === r.product ? ' active' : ''}" data-i="${i}" role="button" tabindex="0" title="กดเพื่อ Focus ${psEsc(r.product)}">`
+    + `<span class="ps-rk">${i + 1}</span><i style="background:${col(r)}"></i><span class="ps-name">${psEsc(r.product)}</span>`
+    + `<span class="ps-pct">${psPct(r.share)}</span><span class="ps-amt">${fmtBaht(r.revenue)}</span></div>`).join('');
+  el.innerHTML = `<div class="ps-wrap"><svg class="ps-svg" viewBox="0 0 200 200" role="img" aria-label="สัดส่วนยอดขายตามสินค้า">${paths}`
+    + `<text class="ps-c1" x="100" y="95" text-anchor="middle">ยอดขายรวม</text><text class="ps-c2" x="100" y="116" text-anchor="middle">${fmtBaht(total)}</text></svg>`
+    + `<div class="ps-list">${list}${zero.length ? `<div class="ps-note">ไม่อยู่ในวง (ยอด 0 บาท): ${zero.map(psEsc).join(', ')}</div>` : ''}</div></div>`;
+  const svg = el.querySelector('.ps-svg');
+  const hl = i => {
+    svg.classList.toggle('dim', i != null);
+    svg.querySelectorAll('path').forEach(x => x.classList.toggle('hl', String(i) === x.dataset.i));
+    el.querySelectorAll('.ps-row').forEach(x => x.classList.toggle('hl', String(i) === x.dataset.i));
+  };
+  const tip = r => `<div class="t-val">${psEsc(r.product)}</div><div>${fmtBahtFull(r.revenue)} · ${psPct(r.share)} ของยอดขาย</div><div>${fmtNum(r.units)} ชิ้น</div>`;
+  const choose = r => setProductFocus(state.productFocus === r.product ? '' : r.product);
+  el.querySelectorAll('[data-i]').forEach(x => {
+    const r = rows[+x.dataset.i];
+    x.addEventListener('pointermove', e => { hl(x.dataset.i); showTip(tip(r), e); });
+    x.addEventListener('pointerleave', () => { hl(null); hideTip(); });
+    x.addEventListener('click', () => choose(r));
+    if(x.classList.contains('ps-row')) x.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); choose(r); } });
+  });
+}
+/* PRODUCT SHARE END */
+
 function renderProductChart(){
   const p = currentPeriod();
   const el = document.getElementById('productChart'); const legend = document.getElementById('productLegend');
   el.innerHTML = ''; legend.innerHTML = '';
+  const view = productViewNow();
+  document.querySelectorAll('#productViewSeg button').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+  legend.style.display = view === 'share' ? 'none' : '';
   // การ์ดนี้แสดง "จำนวนชิ้น" เป็นหลัก เพื่อให้อ่านง่ายและไม่ซ้ำกับมุมมองออเดอร์ส่วนอื่น
   const valOf = pr => pr.units;
   const unitLabel = 'ชิ้น';
-  document.getElementById('productSub').textContent = 'จำนวนหน่วยที่จัดส่งในช่วงที่เลือก';
+  document.getElementById('productSub').textContent = view === 'share'
+    ? 'สัดส่วนยอดขาย (เงินที่เก็บได้จริง) · เรียงจากขายดีไปขายน้อย'
+    : 'จำนวนหน่วยที่จัดส่งในช่วงที่เลือก';
+  if(view === 'share') renderProductShare(el, p.products);
   // ลำดับตายตัว: Daily Oils Blend > Magnesium Glycinate > Gluta Collagen > Organic Extra Virgin Olive Oil > GABA
   // (สินค้าอื่นที่ไม่อยู่ในลิสต์ต่อท้าย เรียงตามตัวเลขที่เลือกดูอยู่)
   const sorted = p.products.slice()
     .sort((a,b) => (productRank(a.product) - productRank(b.product)) || (valOf(b) - valOf(a)));
   const maxV = Math.max(...sorted.map(valOf), 1);
-  sorted.forEach(pr => {
+  if(view !== 'share') sorted.forEach(pr => {
     const color = productColorMap[pr.product] || OTHER_COLOR;
     const row = document.createElement('div'); row.className = 'hbar-row product-focus-row' + (state.productFocus === pr.product ? ' active' : '');
     row.setAttribute('role','button'); row.setAttribute('tabindex','0'); row.title = `กดเพื่อ Focus ${pr.product}`;
@@ -12603,7 +12685,7 @@ function renderProductChart(){
     track.addEventListener('pointerleave', hideTip);
     el.appendChild(row);
   });
-  sorted.forEach(pr => {
+  if(view !== 'share') sorted.forEach(pr => {
     const color = productColorMap[pr.product] || OTHER_COLOR;
     const s = document.createElement('span');
     s.className = 'product-focus-legend' + (state.productFocus === pr.product ? ' active' : '');
@@ -15428,6 +15510,13 @@ document.getElementById('btnMcFlagged').addEventListener('click', () => {
 });
 
 // ปุ่มสลับ ยอดขาย / ออเดอร์ ในส่วน "โปรโมชั่นขายดี"
+const productViewSeg = document.getElementById('productViewSeg');
+if(productViewSeg) productViewSeg.addEventListener('click', e => {
+  const btn = e.target.closest('button[data-view]'); if(!btn) return;
+  productView = btn.dataset.view === 'units' ? 'units' : 'share';
+  try{ localStorage.setItem('hylme.productView', productView); }catch(err){}
+  renderProductChart();
+});
 const promoMetricSeg = document.getElementById('promoMetricSeg');
 if(promoMetricSeg) promoMetricSeg.addEventListener('click', e => {
   const btn = e.target.closest('button[data-metric]'); if(!btn) return;
