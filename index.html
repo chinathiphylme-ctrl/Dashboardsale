@@ -9370,9 +9370,16 @@ function gosellOpsText(b, label){
 }
 
 // แถวของไฟล์ (เรียงตาม GOSELL_HEADERS)
+// ออเดอร์หลายสินค้า: แถวแรก = ข้อมูลออเดอร์ครบ · แถวถัดไปใส่แค่ช่องสินค้า (เหมือนไฟล์ export ของ Pancake)
+// owner 11 ธ.ค. 69: แถวที่ 2 ใส่ลูกค้า/ที่อยู่ซ้ำ GoSell เลยแยกเป็น 2 ออเดอร์
 function gosellAoa(rows){
-  return rows.map(r => [r.seq, r.orderNo, '', r.status, r.name, r.phone, r.name, r.address, r.sub, r.dist, r.province,
-    r.source, r.product, r.sku, r.product, r.qty, '', r.unit, r.disc, r.shipNote, r.notes, '', '', '', '', '', '', '', '', r.ship, '', r.cod, '']);
+  return rows.map((r, i) => {
+    const more = i > 0 && !r.first && rows[i - 1].leadId === r.leadId;
+    if(more) return ['', '', '', '', '', '', '', '', '', '', '', '', r.product, r.sku, r.product, r.qty, '', r.unit,
+      '', '', '', '', '', '', '', '', '', '', '', '', '', '', ''];
+    return [r.seq, r.orderNo, '', r.status, r.name, r.phone, r.name, r.address, r.sub, r.dist, r.province,
+      r.source, r.product, r.sku, r.product, r.qty, '', r.unit, r.disc, r.shipNote, r.notes, '', '', '', '', '', '', '', '', r.ship, '', r.cod, ''];
+  });
 }
 /* GOSELL END */
 
@@ -13276,6 +13283,20 @@ function chanToggle(key){
   if(chanExpanded.has(key)) chanExpanded.delete(key); else chanExpanded.add(key);
   renderChannelHeatmap();
 }
+// แถว "รวม Facebook" (owner 11 ธ.ค. 69: "ถ้า 2 เพจรวมกัน ได้ประมาณเท่าไหร่") — สัดส่วนคิดจากยอดรวม ไม่ใช่ค่าเฉลี่ยของแต่ละเพจ
+function chanFbTotal(stats){
+  const fb = stats.filter(s => /^Facebook\b/i.test(String(s.channel || '')));
+  if(fb.length < 2) return null;
+  const sum = k => fb.reduce((a, s) => a + (+s[k] || 0), 0);
+  const has = k => fb.some(s => s[k] != null);
+  const t = { channel: `รวม Facebook (${fb.length} เพจ)`, orders: sum('orders'), sales: sum('sales'), units: sum('units'),
+    mktCost: has('mktCost') ? sum('mktCost') : null, mktInq: has('mktInq') ? sum('mktInq') : null, mktPct: null, cpi: null, cpo: null, roas: null };
+  t.aov = t.orders ? t.sales / t.orders : 0;
+  t.upo = t.orders ? t.units / t.orders : 0;
+  if(t.mktCost != null && t.sales > 0) t.mktPct = t.mktCost / t.sales * 100;
+  if(t.mktCost > 0){ if(t.mktInq > 0) t.cpi = t.mktCost / t.mktInq; if(t.orders > 0) t.cpo = t.mktCost / t.orders; t.roas = t.sales / t.mktCost; }
+  return { row: t, after: fb[fb.length - 1].channel };
+}
 function renderChannelHeatmap(){
   const p = currentPeriod();
   const el = document.getElementById('channelHeatmap');
@@ -13299,6 +13320,9 @@ function renderChannelHeatmap(){
   const head = `<th style="cursor:default;">ช่องทางการขาย</th>` +
     CH_HEAT_COLS.map(c => `<th style="cursor:default;">${c.label}</th>`).join('') +
     `<th></th>`;
+  const fbT = chanFbTotal(stats);
+  const fbRow = fbT ? `<tr class="total-row" title="รวมทุกเพจ Facebook ในช่วงนี้ · %cost / CPO / ROAS คิดจากยอดรวม"><td><b>${fbT.row.channel}</b></td>` +
+    CH_HEAT_COLS.map(c => `<td class="num" style="font-weight:700;background:var(--surface-1)">${c.fmt(ADS_NULLABLE_COLS.has(c.k) ? fbT.row[c.k] : (fbT.row[c.k] || 0))}</td>`).join('') + '<td></td></tr>' : '';
   const body = stats.map(s => {
     const dot = channelColorMap[s.channel] || OTHER_COLOR;
     const cells = CH_HEAT_COLS.map(c => `<td class="heat" style="${heatStyle(c.k, s[c.k]||0, s)}"${(c.k==='mktCost'||c.k==='mktPct')&&mktOverLimit(s.mktPct)?` title="%cost เกิน ${MKT_COST_LIMIT}% — ใช้งบ MKT เกิน"`:''}>${c.fmt(ADS_NULLABLE_COLS.has(c.k) ? s[c.k] : (s[c.k]||0))}</td>`).join('');
@@ -13321,7 +13345,7 @@ function renderChannelHeatmap(){
         <table class="order-table"><thead><tr><th>สินค้า</th><th style="text-align:right">ชิ้น</th><th>สัดส่วนยอดขาย</th><th style="text-align:right">ยอดขาย</th><th style="text-align:right">ออเดอร์</th></tr></thead>
         <tbody>${prodRows||'<tr><td colspan="5" style="color:var(--text-muted)">ไม่มีรายการสินค้า</td></tr>'}</tbody></table></td></tr>`;
     }
-    return `<tr><td><span class="rep-name-pill"><span class="rep-dot" style="background:${dot}"></span>${s.channel}</span></td>${cells}${btn}</tr>${detail}`;
+    return `<tr><td><span class="rep-name-pill"><span class="rep-dot" style="background:${dot}"></span>${s.channel}</span></td>${cells}${btn}</tr>${detail}${fbT && s.channel === fbT.after ? fbRow : ''}`;
   }).join('');
   el.innerHTML = `<table class="heat-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
   renderAdsDaily(p);

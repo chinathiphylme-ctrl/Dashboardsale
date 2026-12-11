@@ -191,6 +191,14 @@ ok(r11('PK-502').length === 1 && r11('PK-502')[0].confirmed, 'order without oliv
 ok(r11('PK-503').length === 2 && r11('PK-503')[0].scheduled, 'ordered before 11 Dec, ships 11 Dec -> whole order');
 ok(r11('PK-504').length === 2 && r11('PK-504')[0].group === 'nodate', 'waiting for a ship date (not shipped yet) -> whole order');
 ok(b11.flagged.some((f) => f.leadId === 'PK-505' && /ไม่มีรหัสสินค้า/.test(f.notes) && /ของแถมไม่มีรหัส/.test(f.notes)) && /ไม่มีรหัสสินค้า/.test(r11('PK-505')[0].notes), 'line without a product code is called out (not silently dropped)');
+// ---- one order, 2 products (owner 11 Dec 2026: GoSell imported PK with Daily Oils + Gluta as 2 orders) ----
+// like Pancake's own export: the 1st row carries the order, the next rows only the product columns
+{ const A2 = ctx.X(ctx.F(r11('PK-501'))), PROD = ['สินค้า', 'รหัสสินค้า', 'รหัสรุ่น', 'จำนวน', 'ราคาต่อหน่วย'].map((h) => H.indexOf(h));
+  ok(A2.length === 2 && A2[0][H.indexOf('รหัสคำสั่งซื้อ')] === r11('PK-501')[0].orderNo && A2[0][H.indexOf('หมายเลขโทรศัพท์')] && A2[0][H.indexOf('COD')] === 1440, '1st row = the whole order');
+  ok(A2[1].every((v, i) => PROD.includes(i) ? v !== '' && v != null : v === '' || v == null), '2nd row = product columns only (no seq / order code / customer / COD): ' + JSON.stringify(A2[1]));
+  ok(A2[1][H.indexOf('รหัสสินค้า')] === 'HM-GC-01' && A2[1][H.indexOf('จำนวน')] === 1 && A2[1][H.indexOf('ราคาต่อหน่วย')] === 490, '2nd row keeps its product, quantity and price');
+  const A1 = ctx.X(ctx.F(r11('PK-502')));
+  ok(A1.length === 1 && A1[0][H.indexOf('รหัสคำสั่งซื้อ')] === r11('PK-502')[0].orderNo, 'one-product order unchanged'); }
 ok(b11.scope === 'ทุกสินค้า' && b.scope === 'Hylme Organic Extra Virgin Olive Oil', 'scope label: ทุกสินค้า from 11 Dec, olive before: ' + b11.scope);
 ok(/^📦 GoSell — 11 ธ\.ค\. \(ทุกสินค้า\)/.test(ctx.T(b11, '11 ธ.ค.')), 'summary header says ทุกสินค้า');
 ok(b11.rows.filter((x) => x.first).every((x) => { const o = b11.rows.filter((y) => y.leadId === x.leadId); return o.reduce((a, y) => a + y.unit * y.qty, 0) - x.disc + x.ship === x.cod; }), 'GoSell total = COD for whole orders');
