@@ -60,6 +60,9 @@ ok(ctx.S('Facebook / Hylme (100379779472465)') === 'Facebook / Hylme (1003797794
 // ---- orders (made-up customers), period = 10 Dec 2026 ----
 const DAY = '2026-12-10';
 const P = { has: (d) => d === DAY, last: DAY };
+// the tests below were written when GoSell shipped only Olive: they pretend "all products" starts later, so 10 Dec is an olive-only day
+const REAL_FROM = vm.runInContext('GOSELL_ALL_FROM', ctx);
+vm.runInContext("GOSELL_ALL_FROM = '2026-12-11'", ctx);
 const ADDR = (sub) => `1 ม.1, ${sub}, เมืองเลย, เลย, 42000`;
 const lead = (id, intro, extra = {}) => ({ 'Lead ID': id, 'Lead Name': 'สมชาย ทดสอบ', 'Lead Intro': intro, Source: 'Pancake', 'Internal Notes': '', __pkSrc: 'Facebook / Hylme', __date: DAY, 'Current User Name': 'แอดมิน เอ', ...extra });
 const item = (id, code, qty, unit, extra = {}) => ({ 'Lead ID': id, 'Product Code': code, 'Product Name': code, Quantity: qty, __unitList: unit, ...extra });
@@ -161,8 +164,9 @@ ok(r109[H.indexOf('บันทึกการจัดส่ง')] === 'จั�
 const b4 = ctx.B([lead('PK-301', 'Facebook, COD', { __cod: 2370, __disc: 400 })], [item('PK-301', 'HM-OL-01', 4, 450), item('PK-301', 'HM-PEVO-01', 2, 490)], new Map([['PK-301', cab.get('PK-101')]]), null, P);
 ok(b4.rows[0].disc === Math.round(400 * 1800 / 2780) && Number.isInteger(b4.rows[0].disc), 'split discount rounded to whole baht: ' + b4.rows[0].disc);
 
-// ---- every product from 11 Dec 2026 (owner): orders that ship on/after GOSELL_ALL_FROM go in whole ----
-ok(vm.runInContext('GOSELL_ALL_FROM', ctx) === '2026-12-11', 'all products from 11 Dec 2026');
+// ---- every product (owner 11 Dec 2026: the file uploaded that day = orders of 10 Dec): ship day on/after GOSELL_ALL_FROM -> whole order ----
+ok(REAL_FROM === '2026-12-10', 'all products from orders of 10 Dec 2026: ' + REAL_FROM);
+vm.runInContext("GOSELL_ALL_FROM = '2026-12-11'", ctx);   // same cases as before, on 11 Dec
 const cab11 = (ids) => new Map(ids.map((id) => [id, cab.get('PK-101')]));
 const D11 = '2026-12-11', P11 = { has: (d) => d === D11, last: D11 };
 const L11 = [
@@ -191,7 +195,14 @@ ok(b11.scope === 'ทุกสินค้า' && b.scope === 'Hylme Organic Ext
 ok(/^📦 GoSell — 11 ธ\.ค\. \(ทุกสินค้า\)/.test(ctx.T(b11, '11 ธ.ค.')), 'summary header says ทุกสินค้า');
 ok(b11.rows.filter((x) => x.first).every((x) => { const o = b11.rows.filter((y) => y.leadId === x.leadId); return o.reduce((a, y) => a + y.unit * y.qty, 0) - x.disc + x.ship === x.cod; }), 'GoSell total = COD for whole orders');
 const b10 = ctx.B([lead('PK-506', 'Facebook, COD', { __cod: 1440, __disc: 0 })], [item('PK-506', 'HM-OL-01', 2, 450), item('PK-506', 'HM-GC-01', 1, 490)], cab11(['PK-506']), null, P);
-ok(b10.rows.length === 1 && b10.nSplit === 1, 'orders shipped on 10 Dec keep the olive-only rule (already uploaded)');
+ok(b10.rows.length === 1 && b10.nSplit === 1, 'days before the start keep the olive-only rule (already uploaded)');
+vm.runInContext('GOSELL_ALL_FROM = ' + JSON.stringify(REAL_FROM), ctx);   // the real start date
+const D9 = '2026-12-09', P9 = { has: (d) => d === D9, last: D9 };
+const b10r = ctx.B([lead('PK-507', 'Facebook, COD', { __cod: 1440, __disc: 0 })], [item('PK-507', 'HM-OL-01', 2, 450), item('PK-507', 'HM-GC-01', 1, 490)], cab11(['PK-507']), null, P);
+ok(b10r.rows.length === 2 && b10r.nSplit === 0 && b10r.scope === 'ทุกสินค้า', 'real rule: the 10 Dec tab has every product (mixed order whole)');
+const b9 = ctx.B([lead('PK-508', 'Facebook, COD', { __cod: 1440, __disc: 0, __date: D9 })], [item('PK-508', 'HM-OL-01', 2, 450), item('PK-508', 'HM-GC-01', 1, 490)], cab11(['PK-508']), null, P9);
+ok(b9.rows.length === 1 && b9.nSplit === 1 && b9.scope === 'Hylme Organic Extra Virgin Olive Oil', 'real rule: 9 Dec stays olive-only');
+vm.runInContext("GOSELL_ALL_FROM = '2026-12-11'", ctx);
 
 // ---- shipping fee column (10 Dec: GoSell added its own ฿50 per bottle -> 2 bottles showed 1,000 instead of 990) ----
 const SHIP = H.findIndex((h) => h.startsWith('ค่าขนส่งเก็บจาก'));
