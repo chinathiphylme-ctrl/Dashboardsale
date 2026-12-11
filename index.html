@@ -8406,7 +8406,11 @@ function canonChannelLabel(raw){
 function channelLabel(lead){
   const person = String(lead['Current User Name']||'').replace(/\s+/g,' ').trim();
   if(TELESALES_PEOPLE.has(person)) return TELESALES_CH_LABEL;
-  return canonChannelLabel(parseChannel(lead['Lead Intro']));
+  const ch = canonChannelLabel(parseChannel(lead['Lead Intro']));
+  // เว็บไซต์ = ทีม CRM (owner 11 ธ.ค. 69: CRM = LINE + เว็บไซต์ ลูกค้าเก่า) — ออเดอร์เว็บเข้า Pancake เป็นช่องทาง "CRM"
+  // เฉพาะออเดอร์ Pancake (PK-) · "CRM"/"Website" ของ GoSell / Google Sheet เก่าคงเดิม
+  if((ch === 'CRM' || ch === 'Website') && /^PK-/.test(String(lead['Lead ID'] || ''))) return CRM_CH_LABEL;
+  return ch;
 }
 /* ลูกค้าเก่าซื้อผ่านช่องทางไหน (เจ้าของ 20 พ.ย. 69: อยากให้ลูกค้าเก่ากลับมาซื้อทาง LINE แทน Facebook ที่มีค่าแอด)
    LINE = CRM (LINE) · Facebook = ทุกเพจ + Instagram · Telesales · อื่น ๆ = Marketplace / Website / ไม่ระบุ
@@ -8463,7 +8467,7 @@ const TEAM3 = [
     channels:['Facebook Hylme','Facebook Hylme ครบจบเรื่องไขมัน','Facebook Hylme ครบจบเรื่องนอน','Facebook Hylme ครบจบเรื่องผิว','Instagram'],
     pageKeys:['fb_hylme','fb_kaimun','fb_non','fb_piw','ig'],
     people:['กานต์ปริยา ช่างเกิด','จิรัชฐ์โชติ สะอาดยิ่ง'] },
-  { key:'crm', name:'CRM', sub:'LINE ทุกช่องทาง', color:'#06C755',
+  { key:'crm', name:'CRM', sub:'LINE + เว็บไซต์ (ลูกค้าเก่า)', color:'#06C755',
     channels:[CRM_CH_LABEL], pageKeys:['line_priv','line_off'],
     people:['ธันญณัฐภ์ น้อยปุก'] },
   { key:'telesales', name:'Telesales', sub:'โทรขาย', color:'#E8A33D',
