@@ -9106,8 +9106,10 @@ function buildMcRows(leads, products, contactAccountByLead, repeatCtx){
 
 /* GOSELL START — Export ส่งของผ่าน GoSell (owner 10 ธ.ค. 69)
    ไฟล์หัวตาราง 33 ช่องแบบ export ออเดอร์ของ Pancake (ตัวอย่างจากทีม: HYLME_GoSell_08Dec_Olive_Fulfill.xlsx)
-   - GoSell ส่งเฉพาะสินค้าใน GOSELL_PRODUCTS (ตอนนี้ Olive Oil) — ออเดอร์ที่มีสินค้าอื่นปน ใส่เฉพาะบรรทัดของ GoSell
+   - ส่งวันที่ GOSELL_ALL_FROM (11 ธ.ค. 69, owner) เป็นต้นไป: ทุกสินค้าส่ง GoSell — ใส่ทั้งออเดอร์ (ดูจากวันส่งจริง · รอนัดวันส่ง = ยังไม่ส่ง นับเป็นทุกสินค้า)
+   - ส่งก่อนวันนั้น (ไฟล์ที่นำเข้าไปแล้ว): เฉพาะสินค้าใน GOSELL_PRODUCTS (Olive Oil) — ออเดอร์ที่มีสินค้าอื่นปน ใส่เฉพาะบรรทัดของ GoSell
      ส่วนที่เหลือส่งจากคลังอื่น (หมายเหตุบอกไว้ + ขึ้นในรายการต้องตรวจ) · ออเดอร์ที่ไม่มีสินค้าของ GoSell ไม่อยู่ในไฟล์
+   - บรรทัดที่ไม่มีรหัสสินค้าไม่อยู่ในไฟล์ แต่ขึ้นเตือนในหมายเหตุ + รายการต้องเช็ก
    - ไฟล์มีเฉพาะออเดอร์ที่ติ๊กยืนยัน (10 ธ.ค. 69 — GoSell ไม่อ่านช่องสถานะ นำเข้าแล้วทุกใบ "รอดำเนินการ")
    - ออเดอร์ขึ้นตามวันส่งจริง: นัดส่งในหมายเหตุ -> ขึ้นในวันนัด (ถึงจะสั่งไว้ก่อน) · ช่อง "บันทึกการจัดส่ง" = "จัดส่งวันที่ d/m/yyyy"
    - ที่ทำงานอยู่หน้า Operation (เมนูซ้าย เดิมชื่อ "ตีคืน MC") · แท็บ ส่ง / ต้องตรวจ / รอนัดวันส่ง / นัดส่งตามวัน
@@ -9116,7 +9118,13 @@ function buildMcRows(leads, products, contactAccountByLead, repeatCtx){
      ใส่ส่วนลดกับ COD ไว้ที่บรรทัดแรกของออเดอร์เท่านั้น (บรรทัดต่อไปเป็น 0 กันนับซ้ำ)                         */
 const GOSELL_HEADERS = ['ลำดับตัวเลข','รหัสคำสั่งซื้อ','เลขพัสดุ','สถานะ','ลูกค้า','หมายเลขโทรศัพท์','ชื่อผู้รับ','ที่อยู่','ตำบล/แขวง','อำเภอ/เขต','จังหวัด','แหล่งที่มาของคำสั่งซื้อ','สินค้า','รหัสสินค้า','รหัสรุ่น','จำนวน','น้ำหนัก','ราคาต่อหน่วย','ส่วนลด','บันทึกการจัดส่ง','หมายเหตุภายใน','คลังสินค้า','รหัสปรับแต่งการสั่งซื้อ','ชำระล่วงหน้า','โอนเงิน','เงินสด','เปลี่ยนด้วยบัตร','ประเทศ','Sync snappy','ค่าขนส่งเก็บจากลูกค้า','ค่าธรรมเนียม','COD','พนง.จัดการสินค้า'];
 const GOSELL_COL_WIDTHS = { 1:17, 3:18, 4:26, 5:20, 6:26, 7:74, 8:19, 9:24, 10:18, 11:40, 12:58, 13:15, 14:48, 17:19, 20:36 };
-const GOSELL_PRODUCTS = { 'HM-OL-01': 'Hylme Organic Extra Virgin Olive Oil' };   // SKU ที่ GoSell ส่ง -> ชื่อสินค้าในไฟล์
+const GOSELL_PRODUCTS = { 'HM-OL-01': 'Hylme Organic Extra Virgin Olive Oil' };   // SKU ที่ GoSell ส่ง (ก่อน 11 ธ.ค. 69) -> ชื่อสินค้าในไฟล์
+const GOSELL_ALL_FROM = '2026-12-11';   // วันส่งตั้งแต่วันนี้: ทุกสินค้าส่ง GoSell (owner 11 ธ.ค. 69)
+const gosellAllProducts = (shipDay, noDate) => noDate || String(shipDay || '') >= GOSELL_ALL_FROM;
+// ชื่อสินค้าในไฟล์: ชื่อที่ตั้งไว้ -> ชื่อมาตรฐานของ SKU -> ชื่อใน Pancake
+function gosellProductName(sku, p){
+  return GOSELL_PRODUCTS[sku] || (typeof PANCAKE_SKU_NAME === 'object' && PANCAKE_SKU_NAME[sku]) || String((p && p['Product Name']) || '').trim() || sku;
+}
 // แหล่งที่มา: ไฟล์ export ของ Pancake ต่อท้ายชื่อเพจด้วยเลข ID เพจ — ตัวดึงออเดอร์อัตโนมัติไม่มีเลขนี้ จึงเติมจากรายการนี้
 // (2 เพจที่เห็นในไฟล์ตัวอย่างของทีม) · เพจที่ไม่อยู่ในรายการใส่แค่ชื่อ
 const GOSELL_PAGE_IDS = { 'Hylme': '100379779472465', 'Hylme ครบจบเรื่องไขมัน': '516356078238016' };
@@ -9194,11 +9202,6 @@ function buildGoSellRows(leads, products, contactAccountByLead, repeatCtx, perio
   leads.forEach(lead => {
     const leadId = lead['Lead ID'];
     if(isMarketplaceOrder(lead)) return;                       // Shopee/TikTok/MyCloud ส่งเองผ่านแพลตฟอร์ม
-    const all = (byLead[leadId] || []).filter(p => p['Product Code']);
-    const go = all.filter(isGoSellItem);
-    if(!go.length) return;                                     // ไม่มีสินค้าของ GoSell = ไม่ใช่งานของไฟล์นี้
-    const qtyOf = p => Number(p['Quantity']) || 0;
-    const orderNo = /^PK-\d+$/.test(leadId) ? Number(leadId.slice(3)) : leadId;
     const orderDate = String(lead.__date || '').slice(0, 10);
     if(!orderDate) return;
     const adminNote = String(lead['Internal Notes'] || '').replace(/\r\n?/g, '\n').trim();
@@ -9206,6 +9209,13 @@ function buildGoSellRows(leads, products, contactAccountByLead, repeatCtx, perio
     const scheduled = !!shipDate && shipDate > orderDate;
     const noDate = !shipDate && adminNote.includes('จัดส่ง');
     const shipDay = scheduled ? shipDate : orderDate;
+    const lines = byLead[leadId] || [];
+    const all = lines.filter(p => p['Product Code']);
+    const go = gosellAllProducts(shipDay, noDate) ? all : all.filter(isGoSellItem);
+    if(!go.length) return;                                     // ไม่มีสินค้าของ GoSell = ไม่ใช่งานของไฟล์นี้
+    const noCode = gosellAllProducts(shipDay, noDate) ? lines.filter(p => !p['Product Code'] && (Number(p['Quantity']) || 0) > 0) : [];
+    const qtyOf = p => Number(p['Quantity']) || 0;
+    const orderNo = /^PK-\d+$/.test(leadId) ? Number(leadId.slice(3)) : leadId;
     const fromPeriod = !period || period.has(orderDate);
     let kind = '';
     if(!period) kind = 'row';
@@ -9278,6 +9288,7 @@ function buildGoSellRows(leads, products, contactAccountByLead, repeatCtx, perio
         (isCod ? ` · COD ในไฟล์นี้ ฿${fmtNum(cod)} จากทั้งบิล ฿${fmtNum(orderCod)} (อีก ฿${fmtNum(orderCod - cod)} เก็บกับพัสดุอีกกล่อง)` : '');
       notes.push(t); check.push(t);
     }
+    if(noCode.length) check.push('บรรทัดไม่มีรหัสสินค้า ไม่อยู่ในไฟล์: ' + noCode.map(p => String(p['Product Name'] || '(ไม่มีชื่อ)').trim()).join(', ') + ' — เพิ่มเองใน GoSell');
     if(go.some(isPreorderItem)) notes.push('PRE-ORDER (สินค้าพรีออเดอร์)');
     if(!name) check.push('ไม่มีชื่อผู้รับ'); else if(isMaskedText(name)) check.push('ชื่อผู้รับถูกปิดบัง (มี *)');
     if(!phone) check.push('ไม่มีเบอร์โทรที่ใช้ได้');
@@ -9298,7 +9309,7 @@ function buildGoSellRows(leads, products, contactAccountByLead, repeatCtx, perio
         orderDate, shipDay, scheduled, noDate, fromPeriod, adminNote,
         status: confirmed ? GOSELL_STATUS : GOSELL_HOLD_STATUS,
         name, phone, address, sub: ap ? ap.sub : '', dist: ap ? ap.dist : '', province,
-        source: gosellSource(lead.__pkSrc), product: GOSELL_PRODUCTS[sku], sku, qty: qtyOf(p),
+        source: gosellSource(lead.__pkSrc), product: gosellProductName(sku, p), sku, qty: qtyOf(p),
         unit: unitOf(p), disc: i === 0 ? disc : 0, cod: i === 0 ? cod : 0, ship: i === 0 ? ship : 0,
         notes: i === 0 ? notes.join('; ') : '',
       });
@@ -9306,7 +9317,8 @@ function buildGoSellRows(leads, products, contactAccountByLead, repeatCtx, perio
     if(check.length) flagged.push({ leadId, name, notes: check.join('; ') });
   });
   later.sort((a, b) => a.shipDate.localeCompare(b.shipDate) || String(a.orderNo).localeCompare(String(b.orderNo)));
-  return { rows, later, skipped, flagged, repCounts, nHold, nCarried, nSplit, units, orders: seq };
+  const scope = !period || period.last >= GOSELL_ALL_FROM ? 'ทุกสินค้า' : Object.values(GOSELL_PRODUCTS).join(', ');
+  return { rows, later, skipped, flagged, repCounts, nHold, nCarried, nSplit, units, orders: seq, scope };
 }
 
 // ไฟล์ = เฉพาะออเดอร์ที่ติ๊ก (GoSell ไม่อ่านช่องสถานะ — นำเข้าแล้วทุกใบเป็น "รอดำเนินการ" เหมือนกันหมด) · ลำดับนับ 1..N ใหม่
@@ -9340,7 +9352,7 @@ function gosellOpsText(b, label){
   const whyN = {};
   s.review.forEach(r => { const k = r.why || 'ต้องตรวจ'; whyN[k] = (whyN[k] || 0) + 1; });
   const lines = [
-    `📦 GoSell — ${label} (${Object.values(GOSELL_PRODUCTS).join(', ')})`,
+    `📦 GoSell — ${label} (${b.scope || Object.values(GOSELL_PRODUCTS).join(', ')})`,
     `ออเดอร์เข้า ${fmtNum(s.inPeriod)} ออเดอร์`,
     `✅ ส่ง (อยู่ในไฟล์) ${fmtNum(s.ship)} ออเดอร์ · ${fmtNum(s.shipUnits)} ชิ้น`,
   ];
@@ -13703,7 +13715,7 @@ function renderGoSellCard(){
   const locked = !!(window.HylmeVault && HylmeVault.isLocked());
   const dateIn = document.getElementById('gsDate');
   if(dateIn) dateIn.value = day;
-  document.getElementById('gosellSub').textContent = `${gosellDayLabel(day)} · ${Object.values(GOSELL_PRODUCTS).join(', ')} · ออเดอร์ขึ้นตามวันส่งจริง · ไฟล์มีเฉพาะออเดอร์ที่ติ๊ก`;
+  document.getElementById('gosellSub').textContent = `${gosellDayLabel(day)} · ${b.scope} · ออเดอร์ขึ้นตามวันส่งจริง · ไฟล์มีเฉพาะออเดอร์ที่ติ๊ก`;
   renderGoSellRepFilter(b.repCounts);
   GOSELL_OPS_TEXT = gosellOpsText(b, gosellThShort(day));
 
@@ -13793,7 +13805,7 @@ function exportGoSell(){
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'ชีต1');
   const d = gosellDay.split('-');
-  XLSX.writeFile(wb, `HYLME_GoSell_${d[2]}${GOSELL_MON[Number(d[1]) - 1]}_Olive.xlsx`);
+  XLSX.writeFile(wb, `HYLME_GoSell_${d[2]}${GOSELL_MON[Number(d[1]) - 1]}${gosellDay >= GOSELL_ALL_FROM ? '' : '_Olive'}.xlsx`);
 }
 function gosellWire(){
   const card = document.getElementById('gosellCard');

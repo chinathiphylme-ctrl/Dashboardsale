@@ -161,6 +161,38 @@ ok(r109[H.indexOf('บันทึกการจัดส่ง')] === 'จั�
 const b4 = ctx.B([lead('PK-301', 'Facebook, COD', { __cod: 2370, __disc: 400 })], [item('PK-301', 'HM-OL-01', 4, 450), item('PK-301', 'HM-PEVO-01', 2, 490)], new Map([['PK-301', cab.get('PK-101')]]), null, P);
 ok(b4.rows[0].disc === Math.round(400 * 1800 / 2780) && Number.isInteger(b4.rows[0].disc), 'split discount rounded to whole baht: ' + b4.rows[0].disc);
 
+// ---- every product from 11 Dec 2026 (owner): orders that ship on/after GOSELL_ALL_FROM go in whole ----
+ok(vm.runInContext('GOSELL_ALL_FROM', ctx) === '2026-12-11', 'all products from 11 Dec 2026');
+const cab11 = (ids) => new Map(ids.map((id) => [id, cab.get('PK-101')]));
+const D11 = '2026-12-11', P11 = { has: (d) => d === D11, last: D11 };
+const L11 = [
+  lead('PK-501', 'Facebook, COD', { __cod: 1440, __disc: 0, __date: D11 }),                                   // olive x2 + gluta x1
+  lead('PK-502', 'Facebook, COD', { __cod: 990, __disc: 0, __date: D11 }),                                    // gluta only
+  lead('PK-503', 'Facebook, COD', { __cod: 1440, __disc: 0, __date: '2026-12-05', 'Internal Notes': 'จัดส่ง 11 ธ.ค.' }),   // ordered before, ships 11 Dec
+  lead('PK-504', 'Facebook, COD', { __cod: 1440, __disc: 0, __date: '2026-12-09', 'Internal Notes': 'รอคอนเฟิร์มวันจัดส่ง' }),  // waiting for a date
+  lead('PK-505', 'Facebook, COD', { __cod: 990, __disc: 0, __date: D11 }),                                    // one line has no product code
+];
+const I11 = [
+  item('PK-501', 'HM-OL-01', 2, 450), item('PK-501', 'HM-GC-01', 1, 490), item('PK-502', 'HM-GC-01', 1, 490),
+  item('PK-503', 'HM-OL-01', 2, 450), item('PK-503', 'HM-GC-01', 1, 490),
+  item('PK-504', 'HM-OL-01', 2, 450), item('PK-504', 'HM-GC-01', 1, 490),
+  item('PK-505', 'HM-GC-01', 1, 490), { 'Lead ID': 'PK-505', 'Product Code': '', 'Product Name': 'ของแถมไม่มีรหัส', Quantity: 1 },
+];
+const b11 = ctx.B(L11, I11, cab11(L11.map((l) => l['Lead ID'])), null, P11);
+const r11 = (id) => b11.rows.filter((x) => x.leadId === id);
+ok(r11('PK-501').map((x) => x.sku).join() === 'HM-OL-01,HM-GC-01' && b11.nSplit === 0 && !/แยกส่ง/.test(r11('PK-501')[0].notes), 'mixed order ships whole: both lines, no split note');
+ok(r11('PK-501')[0].cod === 1440 && r11('PK-501')[1].cod === 0 && r11('PK-501')[0].ship === 50, 'whole-order COD on the first line, shipping = 1440 - 1390 = 50: ' + r11('PK-501')[0].ship);
+ok(r11('PK-501')[1].product === 'HM-GC-01' && r11('PK-501')[0].product === 'Hylme Organic Extra Virgin Olive Oil', 'product name: known name, else the Pancake product name');
+ok(r11('PK-502').length === 1 && r11('PK-502')[0].confirmed, 'order without olive is in the card now');
+ok(r11('PK-503').length === 2 && r11('PK-503')[0].scheduled, 'ordered before 11 Dec, ships 11 Dec -> whole order');
+ok(r11('PK-504').length === 2 && r11('PK-504')[0].group === 'nodate', 'waiting for a ship date (not shipped yet) -> whole order');
+ok(b11.flagged.some((f) => f.leadId === 'PK-505' && /ไม่มีรหัสสินค้า/.test(f.notes) && /ของแถมไม่มีรหัส/.test(f.notes)) && /ไม่มีรหัสสินค้า/.test(r11('PK-505')[0].notes), 'line without a product code is called out (not silently dropped)');
+ok(b11.scope === 'ทุกสินค้า' && b.scope === 'Hylme Organic Extra Virgin Olive Oil', 'scope label: ทุกสินค้า from 11 Dec, olive before: ' + b11.scope);
+ok(/^📦 GoSell — 11 ธ\.ค\. \(ทุกสินค้า\)/.test(ctx.T(b11, '11 ธ.ค.')), 'summary header says ทุกสินค้า');
+ok(b11.rows.filter((x) => x.first).every((x) => { const o = b11.rows.filter((y) => y.leadId === x.leadId); return o.reduce((a, y) => a + y.unit * y.qty, 0) - x.disc + x.ship === x.cod; }), 'GoSell total = COD for whole orders');
+const b10 = ctx.B([lead('PK-506', 'Facebook, COD', { __cod: 1440, __disc: 0 })], [item('PK-506', 'HM-OL-01', 2, 450), item('PK-506', 'HM-GC-01', 1, 490)], cab11(['PK-506']), null, P);
+ok(b10.rows.length === 1 && b10.nSplit === 1, 'orders shipped on 10 Dec keep the olive-only rule (already uploaded)');
+
 // ---- shipping fee column (10 Dec: GoSell added its own ฿50 per bottle -> 2 bottles showed 1,000 instead of 990) ----
 const SHIP = H.findIndex((h) => h.startsWith('ค่าขนส่งเก็บจาก'));
 ok(SHIP === 29, 'shipping-fee column is column 30: ' + SHIP);
@@ -209,6 +241,7 @@ ok(/localStorage\.setItem\(GOSELL_CONFIRM_KEY/.test(html), 'ticks remembered on 
 ok(/HylmeVault\.isLocked\(\)/.test(html.slice(html.indexOf('function exportGoSell(')).slice(0, 400)), 'staff login (masked data) cannot download the file');
 ok(/gosellExcludedReps\.has\(r\)/.test(html), 'own rep filter');
 ok(/writeText\(GOSELL_OPS_TEXT\)/.test(html), 'copy button for the operations summary');
+ok(!/_Olive\.xlsx/.test(html) && /gosellSub'\)\.textContent = `\$\{gosellDayLabel\(day\)\} · \$\{b\.scope\}/.test(html), 'file name / card label follow the scope (no fixed "Olive")');
 ok(html.includes('id="stockRowOps"') && html.includes('data-ops="stock"') && /\['stockRow', 'stockRowOps'\]/.test(html), 'stock table also drawn in the Operation page (tab สต็อก)');
 console.log(bad ? `${bad} FAILED` : 'all passed');
 process.exit(bad ? 1 : 0);
