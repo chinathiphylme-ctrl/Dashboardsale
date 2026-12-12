@@ -4348,7 +4348,7 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
       <button class="btn" id="btnAddFile">+ เพิ่มไฟล์ (Pancake / ReadyPlanet)</button>
       <button class="btn" id="btnAddChat" title="ไฟล์ pages_statistics_page_*.xlsx จาก Pancake &gt; สถิติ &gt; สถิติหน้า — ใช้คำนวณ Conversion Rate (ปิดการขาย แอดมิน ÷ แชทใหม่)">+ เพิ่มไฟล์สถิติหน้า Pancake (Conversion)</button>
       <button class="btn" id="btnAddOld">+ ไฟล์เก่า (Google Sheet)</button>
-      <button class="btn" id="btnAddMkp" title="นำเข้าเฉพาะยอด Shopee / Tiktok / Lazada จากไฟล์ export ของ MyCloud — ใช้ชีต outbound-orders-expand จะได้จำนวนชิ้นต่อ SKU ด้วย (ชีต outbound-orders แบบเดิมได้เฉพาะยอด) — ออเดอร์ที่มีอยู่แล้วจะถูกข้ามอัตโนมัติ">+ ยอด Marketplace (ไฟล์ MC)</button>
+      <button class="btn" id="btnAddMkp" title="นำเข้าเฉพาะยอด Shopee / Tiktok / Lazada จากไฟล์ Export Orders ของ GoSell (หรือไฟล์ MyCloud เดิม) — ออเดอร์ Facebook ในไฟล์ไม่นับ (มาจาก Pancake แล้ว) · ออเดอร์ที่มีอยู่แล้วจะถูกข้ามอัตโนมัติ · ยกเลิกเข้าทะเบียนยกเลิกให้เอง">+ ยอด Marketplace (ไฟล์ GoSell / MC)</button>
       <button class="btn" id="btnPublish" title="ส่งเฉพาะข้อมูลขึ้น GitHub (data.json) โดยไม่ต้องสร้าง/อัปโหลดไฟล์เว็บใหม่">⬆ ส่งข้อมูลขึ้น GitHub</button>
       <button class="btn" id="btnGhSetup" title="ตั้งค่า repo / branch / token ของ GitHub (เก็บในเบราว์เซอร์เครื่องนี้เท่านั้น)">⚙ ตั้งค่า GitHub</button>
       <button class="btn" id="btnBake" title="สร้างไฟล์ index.html ที่มีข้อมูลชุดนี้ฝังอยู่ในตัว สำหรับอัปขึ้น Netlify ให้ทีมเปิดดูได้โดยไม่ต้องอัปโหลด (ข้อมูลลูกค้าจะฝังในไฟล์)">สร้างไฟล์เว็บ (ฝังข้อมูล)</button>
@@ -6163,6 +6163,114 @@ function convertMarketplaceData(wb, fileTag){
   return { file:{ name:'Marketplace: ' + tag, leadsRows, prodRows, leadsContactsRows, contactsRows, accountsRows }, stats };
 }
 
+/* MKP GOSELL START — ยอด Marketplace จากไฟล์ export ของ GoSell (owner 12 ธ.ค. 69: เลิกใช้ MC แล้ว ออเดอร์ Shopee / Tiktok / Lazada มาจาก GoSell)
+   - ดึงเฉพาะช่องทาง marketplace — แถว Facebook ในไฟล์เดียวกันไม่แตะ (Pancake นับให้แล้ว)
+   - ยอดขาย = "รวมทั้งสิ้น" = เงินที่ผู้ซื้อจ่ายจริง (หลังส่วนลดร้าน + ส่วนลดแพลตฟอร์ม) แบบเดียวกับยอดจากไฟล์ MC
+   - Lead ID = "MKP-" + เลขออเดอร์ของแพลตฟอร์ม — ตัวเดียวกับที่ปุ่มนี้ใช้กับไฟล์ MC จึงไม่ซ้ำกับออเดอร์ที่เคยเข้ามาจาก MC
+     และนำเข้าไฟล์เดิม / ไฟล์ที่วันทับกันได้ (ชั้นที่ 2 วันที่+ยอด ใช้ตัวเดิมของปุ่ม)
+   - ออเดอร์ยกเลิก / ตีกลับไม่นับ และใส่ทะเบียนยกเลิก (ออเดอร์ที่นับไปแล้วแต่ยกเลิกทีหลัง ถูกหักเมื่อนำเข้าไฟล์ใหม่) */
+function gsMkpStatuses(group){
+  return ['สถานะคำสั่งซื้อ','สถานะการจัดส่ง','สถานะการชำระเงิน'].map(c => gsNorm(gsFirstNonEmpty(group, c)));
+}
+function gsMkpGroups(wb){
+  const hit = findGoSellHeader(wb);
+  if(!hit) throw new Error('ไม่พบหัวตาราง GoSell');
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[hit.sheet], {range:hit.row, defval:null})
+    .filter(r => gsNorm(r['เลขที่คำสั่งซื้อ']));
+  const byOrder = new Map();
+  rows.forEach(r => { const k = gsNorm(r['เลขที่คำสั่งซื้อ']); if(!byOrder.has(k)) byOrder.set(k, []); byOrder.get(k).push(r); });
+  return Array.from(byOrder, ([key, rows]) => ({ key, rows }));
+}
+function gsMkpGross(group){
+  const v = group.map(r => gsNum(r['รวมทั้งสิ้น'])).filter(x => x != null);
+  if(v.length) return r2v(v[0]);
+  const t = group.map(r => gsNum(r['ยอดรวมคำสั่งซื้อ'])).filter(x => x != null);
+  return t.length ? r2v(t[0]) : 0;
+}
+function gsMkpDate(group){
+  return mcDateTime(gsFirstNonEmpty(group, 'วันที่สั่งซื้อ')) || mcDateTime(gsFirstNonEmpty(group, 'วันที่ชำระเงิน'));
+}
+function scanCancelGoSell(groups, fileName){
+  const found = [], dates = [], daily = {};
+  groups.forEach(g => {
+    const chan = gsNorm(gsFirstNonEmpty(g.rows, 'ช่องทางการขาย'));
+    const dt = gsMkpDate(g.rows), dateOnly = dt ? bizDateStr(dt) : null;
+    const statuses = gsMkpStatuses(g.rows);
+    const cancelled = statuses.some(x => MC_CANCEL_RE.test(x));
+    const isMkp = MKP_CHANNEL_RE.test(chan), amt = gsMkpGross(g.rows);
+    if(dateOnly){
+      dates.push(dateOnly);
+      const d = daily[dateOnly] || (daily[dateOnly] = { orders:0, sales:0, cancels:0, cancelSales:0, mOrders:0, mSales:0, mCancels:0, mCancelSales:0 });
+      if(isMkp){ d.orders++; d.sales = r2v(d.sales + amt); if(cancelled){ d.cancels++; d.cancelSales = r2v(d.cancelSales + amt); } }
+      else{ d.mOrders++; d.mSales = r2v(d.mSales + amt); if(cancelled){ d.mCancels++; d.mCancelSales = r2v(d.mCancelSales + amt); } }
+    }
+    if(!cancelled || !isMkp) return;   // Facebook ที่ยกเลิก จัดการผ่าน Pancake อยู่แล้ว
+    found.push({ key:g.key, mcNo:'', shopNo:g.key, chanNo:g.key, chan:mcChannelName(chan), date:dateOnly, gross:amt,
+      phone:'', name:'', status:statuses.filter(Boolean).join(' / '), file:fileName });
+  });
+  dates.sort();
+  return { found, orders:groups.length, daily, from:dates[0] || null, to:dates[dates.length-1] || null, sheet:'GoSell', source:'gosell' };
+}
+function convertMarketplaceGoSell(wb, fileTag){
+  const VAT = (typeof VAT_RATE !== 'undefined') ? VAT_RATE : 0.07;
+  const groups = gsMkpGroups(wb);
+  const idx = mkpExistingIndex();
+  const stats = { sheet:'GoSell', rowsRead:groups.reduce((a,g) => a + g.rows.length, 0), marketplaceRows:0, added:0,
+    skippedOtherChannel:0, skippedCancel:0, skippedNoDate:0, skippedNoKey:0,
+    dupById:0, dupByAmount:0, dupInFile:0, grossAdded:0, channels:{}, dates:[], skus:{} };
+  const leadsRows=[], prodRows=[], leadsContactsRows=[], contactsRows=[], accountsRows=[];
+  groups.forEach(g => {
+    const rawChan = gsNorm(gsFirstNonEmpty(g.rows, 'ช่องทางการขาย'));
+    if(!MKP_CHANNEL_RE.test(rawChan)){ stats.skippedOtherChannel++; return; }
+    stats.marketplaceRows++;
+    if(gsMkpStatuses(g.rows).some(x => MC_CANCEL_RE.test(x))){ stats.skippedCancel++; return; }
+    const dt = gsMkpDate(g.rows);
+    if(!dt){ stats.skippedNoDate++; return; }
+    const dateOnly = dt.slice(0,10), gross = gsMkpGross(g.rows), leadId = 'MKP-' + g.key;
+    if(idx.ids.has(leadId)){ stats.dupById++; return; }
+    if(mkpTakeAmountMatch(idx.amounts, mkpChannelKey(rawChan), dateOnly, gross)){ stats.dupByAmount++; return; }
+    idx.ids.add(leadId);
+    const chanName = mcChannelName(rawChan) || 'ไม่ระบุช่องทาง';
+    stats.channels[chanName] = (stats.channels[chanName] || 0) + 1;
+    stats.dates.push(dateOnly);
+    stats.grossAdded = r2v(stats.grossAdded + gross);
+    const pre = r2v(gross / (1 + VAT));
+    const recipient = gsNorm(gsFirstNonEmpty(g.rows, 'ลูกค้า'));
+    leadsRows.push({
+      'Lead ID': leadId, 'Lead Name': recipient || ('ออเดอร์ ' + g.key),
+      'Lead Value': pre, '__grossIncl': gross, '__grossSrc': 'gosell:รวมทั้งสิ้น',
+      'Lead Purchase Date': dt, 'Create Datetime': dt,
+      'Current User Name': MC_MARKETPLACE_REP, 'Lead Intro': mcLeadIntro(rawChan),
+      'Source': 'Marketplace (GoSell)', 'Status': gsNorm(gsFirstNonEmpty(g.rows, 'สถานะคำสั่งซื้อ')),
+      'GoSell Customer ID': gsNorm(gsFirstNonEmpty(g.rows, 'หมายเลขลูกค้า')),
+      '__mcTracking': gsNorm(gsFirstNonEmpty(g.rows, 'หมายเลขพัสดุ')),
+    });
+    const lines = g.rows.filter(r => { const n = gsNorm(r['ชื่อสินค้า']), q = gsNum(r['จำนวนสินค้า']);
+      return n && n !== '-' && !gsIsShipping(n, r['ประเภทสินค้า']) && q != null && q > 0; })
+      .map(r => ({ sku:String(gsProductSku(r['ชื่อสินค้า'], r['รหัสสินค้า (SKU)']) || '').toUpperCase(), name:gsNorm(r['ชื่อสินค้า']),
+                   qty:Math.round(gsNum(r['จำนวนสินค้า']) || 0), unit:gsNum(r['ราคาต่อชิ้น']) || 0 }))
+      .filter(l => l.sku);
+    mcBuildProdRows(leadId, g.key, pre, lines, gross).forEach(pr => {
+      prodRows.push(pr);
+      stats.skus[pr['Product Code']] = (stats.skus[pr['Product Code']] || 0) + (Number(pr['Quantity']) || 0);
+    });
+    const cid = 'MKPC-' + g.key, aid = 'MKPA-' + g.key;
+    const addr = gsNorm(gsFirstNonEmpty(g.rows, 'ที่อยู่'));
+    const zipRaw = gsNorm(gsFirstNonEmpty(g.rows, 'รหัสไปรษณีย์'));
+    leadsContactsRows.push({ 'Lead ID': leadId, 'Contact ID': cid, 'Account ID': aid });
+    contactsRows.push({ 'Contact ID': cid, 'First Name': recipient, 'Last Name': '', 'Phone': gsNorm(gsFirstNonEmpty(g.rows, 'เบอร์โทร1')) });
+    accountsRows.push({ 'Account ID': aid, 'Address Line 1': addr,
+      'Province': gsNorm(gsFirstNonEmpty(g.rows, 'จังหวัด')) || findProvinceInText(addr) || '',
+      'Zipcode': /^\d{5}$/.test(zipRaw) ? zipRaw : (findZipInText(addr) || '') });
+    stats.added++;
+  });
+  const ds = stats.dates.slice().sort();
+  const tag = ds.length ? (ds[0] === ds[ds.length-1] ? ds[0] : ds[0] + ' – ' + ds[ds.length-1]) : fileTag;
+  return { file:{ name:'Marketplace (GoSell): ' + tag, leadsRows, prodRows, leadsContactsRows, contactsRows, accountsRows },
+           stats, scan:scanCancelGoSell(groups, fileTag) };
+}
+/* MKP GOSELL END */
+
 function handleMarketplaceFiles(fileList){
   clearError();
   const note = document.getElementById('mkpNote');
@@ -6174,9 +6282,17 @@ function handleMarketplaceFiles(fileList){
     reader.onload = evt => {
       try{
         const wb = XLSX.read(evt.target.result, {type:'array'});
-        if(!isMyCloudWorkbook(wb)) throw new Error('ไม่ใช่ไฟล์ export จาก MyCloud (ไม่พบชีต "outbound-orders")');
-        autoScanCancels(wb, file.name);              // สแกนสถานะยกเลิกเข้าทะเบียนไปด้วยเลย
-        const conv = convertMarketplaceData(wb, file.name);
+        let conv;
+        if(isGoSellWorkbook(wb)){                    // 12 ธ.ค. 69: ไฟล์ export ของ GoSell (แทน MC)
+          conv = convertMarketplaceGoSell(wb, file.name);
+          try{ const added = registerCancels(conv.scan, file.name);
+               if(conv.scan.found.length) console.log('สแกนยกเลิกจาก GoSell "' + file.name + '": ' + conv.scan.found.length + ' (ใหม่ ' + added + ')'); }
+          catch(e){ console.warn('สแกนออเดอร์ยกเลิกไม่สำเร็จ:', e.message); }
+        }else{
+          if(!isMyCloudWorkbook(wb)) throw new Error('ไม่ใช่ไฟล์ export จาก GoSell หรือ MyCloud');
+          autoScanCancels(wb, file.name);              // สแกนสถานะยกเลิกเข้าทะเบียนไปด้วยเลย
+          conv = convertMarketplaceData(wb, file.name);
+        }
         const st = conv.stats;
         if(st.marketplaceRows === 0) throw new Error('ไฟล์นี้ไม่มีออเดอร์ Shopee / Tiktok / Lazada เลย');
         if(st.added > 0) uploadedFiles.push(conv.file);
@@ -6777,8 +6893,10 @@ function handleFiles(fileList){
           if(!PANCAKE_PAGE_ID_MAP[conv.stats.pageId]) console.warn('ยังไม่ได้ตั้งชื่อเพจสำหรับ ID ' + conv.stats.pageId + ' — เพิ่มใน PANCAKE_PAGE_ID_MAP เพื่อให้อ่านง่ายขึ้น');
           return;   // finally{} จะลด pending และเรียก afterFilesLoaded ให้เอง
         }
-        // ตรวจว่าเป็นไฟล์ export จาก GoSell — แปลงเป็นรูปแบบเดียวกับ dashboard
+        // ตรวจว่าเป็นไฟล์ export จาก GoSell — 12 ธ.ค. 69: ไม่รับทางนี้แล้ว ไฟล์ GoSell มีออเดอร์ Facebook ที่ Pancake นับให้แล้ว
+        // นำเข้าทางนี้จะนับซ้ำ -> ใช้ปุ่ม "+ ยอด Marketplace" ซึ่งดึงเฉพาะ Shopee / Tiktok / Lazada
         if(isGoSellWorkbook(wb)){
+          throw new Error('ไฟล์ GoSell ใช้ปุ่ม "+ ยอด Marketplace (ไฟล์ GoSell / MC)" — ช่องนี้จะนับออเดอร์ Facebook ซ้ำกับ Pancake');
           const conv = convertGoSellData(wb, file.name);
           if(conv.file.leadsRows.length === 0) throw new Error('ไฟล์ GoSell นี้ไม่พบออเดอร์ที่ใช้ได้ (อาจมีแต่รายการยกเลิก/ข้อมูลไม่ครบ)');
           uploadedFiles = uploadedFiles.filter(f => !(f.source === 'GoSell' && f.name === file.name));
