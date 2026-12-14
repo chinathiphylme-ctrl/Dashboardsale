@@ -13287,7 +13287,7 @@ function prodAdsHistory(){const el=document.getElementById('prodAdsHistory');if(
    - Hiring = การรับรู้ · Pre-Order + ชื่อสินค้า = สินค้านั้น · Pre-Order รวม (365D) = ดูชื่อโฆษณา/ชุดโฆษณา
    - โปรหลายสินค้า (3+1, 6+2, 4+2, คละ, โปร…) = โปรคละ (3 ธ.ค. 69 owner — เดิมแบ่งครึ่ง Daily Oils/Gluta แล้วยอดรวมเกินจริง) · EVOO/Olive = EVOO(ข) · ไม่มีชื่อสินค้า (ภาพเปิดขาย คลิปรีวิว ฯลฯ) = Daily Oils
    - เพจ = "เพจ xxx" ในชื่อแคมเปญ · แคมเปญที่ไม่บอกเพจ ให้คนนำเข้าเลือกครั้งเดียวแล้วจำไว้ (ไม่เดา) */
-const META_ADS_PAGE_FIXED = {'HYLME is Hiring | Marketing Manager':'ไขมัน'};   // ชื่อไม่บอกเพจ — ในชีตเจ้าของลงเพจไขมัน
+const META_ADS_PAGE_FIXED = {'HYLME is Hiring | Marketing Manager':'ไขมัน','OP - MSG - กระเฉ้าปีใหม่':'Hylme','OP - MSG - กระเช้าปีใหม่':'Hylme'};   // ชื่อไม่บอกเพจ — ในชีตเจ้าของลงเพจไขมัน
 const META_ADS_PAGE_KEY = 'hylme_meta_ads_page_map_v1';
 function metaCsvParse(text){
  const s=String(text||'').replace(/^\uFEFF/,''),rows=[];let row=[],cell='',q=false;
@@ -13315,7 +13315,7 @@ function metaAdsSplitRow(camp,adset,ad){
  if(/mag(nesium)?\s*30|glycinate/.test(c))return {parts:[['Mag 30',1]],rule:'mag30'};
  if(/fiber|ไฟเบอร์/.test(c))return {parts:[['Fiber',1]],rule:'fiber'};
  if(/pocket|ซอง/.test(c))return {parts:[['EVOO(ซ)',1]],rule:'evoo-s'};
- if(/evoo|olive/.test(c))return {parts:[['EVOO(ข)',1]],rule:'evoo'};
+ if(/evoo|olive|^op - msg - กระเ[ฉช]้าปีใหม่$/.test(c))return {parts:[['EVOO(ข)',1]],rule:'evoo'};
  return {parts:[['Daily Oils',1]],rule:/daily/.test(c)?'daily':'default'};
 }
 function metaAdsPageOf(camp,map){const c=String(camp||'').trim();
