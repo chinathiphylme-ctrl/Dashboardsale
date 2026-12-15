@@ -4133,14 +4133,13 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
           <div><h3>ส่งของผ่าน GoSell</h3><div class="card-sub" id="gosellSub"></div></div>
           <div class="gs-head-btns"><span id="gsOpsCopied" style="display:none;">คัดลอกแล้ว ✓</span><button class="btn" id="gsOpsCopy">📋 คัดลอกสรุปให้ Operation</button></div>
         </div>
-        <div class="gs-daybar"><button class="table-toggle" id="gsPrev" title="วันก่อน">◀</button><input type="date" id="gsDate"><button class="table-toggle" id="gsNext" title="วันถัดไป">▶</button><button class="table-toggle" id="gsToday">วันนี้</button></div>
+        <div class="gs-daybar">วันส่ง ตั้งแต่ <input type="date" id="gsFrom"> ถึง <input type="date" id="gsTo">
+          <button class="table-toggle" data-gsq="today">วันนี้</button><button class="table-toggle" data-gsq="yest">เมื่อวาน</button><button class="table-toggle" data-gsq="7">7 วัน</button><button class="table-toggle" data-gsq="month">เดือนนี้</button></div>
         <div id="gosellRepFilter"></div>
+        <div id="gosellSkuFilter"></div>
         <div id="gosellSummary"></div>
-        <div class="gs-label">วันส่ง 2 สัปดาห์ข้างหน้า</div>
-        <div class="gs-cal" id="gosellCal"></div>
-        <div class="seg gs-seg" id="gosellTabs"></div>
+        <div class="gs-bar"><div id="gosellBarText"></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn primary" id="btnExportGoSell">⬇ ดาวน์โหลดไฟล์ส่งของ</button><button class="table-toggle" data-gsshow="ship" id="gsShowShip">ดูรายการที่จะ export</button><button class="table-toggle" data-gsshow="hold" id="gsShowHold">ดูรายการที่จอง / ถูกข้าม</button></div></div>
         <div id="gosellPreviewWrap"></div>
-        <div class="gs-bar"><div id="gosellBarText"></div><button class="btn primary" id="btnExportGoSell">⬇ ดาวน์โหลดไฟล์ส่งของ</button></div>
       </div>
     </div>
     <div id="rtBody"><div class="card cp-empty">กำลังโหลดข้อมูล…</div></div>
@@ -9255,13 +9254,14 @@ function buildMcRows(leads, products, contactAccountByLead, repeatCtx){
 /* GOSELL START — Export ส่งของผ่าน GoSell (owner 10 ธ.ค. 69)
    ไฟล์หัวตาราง 33 ช่องแบบ export ออเดอร์ของ Pancake (ตัวอย่างจากทีม: HYLME_GoSell_08Dec_Olive_Fulfill.xlsx)
    - ส่งวันที่ GOSELL_ALL_FROM (10 ธ.ค. 69 — owner 11 ธ.ค.: ไฟล์ที่นำเข้าวันนั้นคือแท็บของวันที่ 10) เป็นต้นไป: ทุกสินค้าส่ง GoSell — ใส่ทั้งออเดอร์ (ดูจากวันส่งจริง · รอนัดวันส่ง = ยังไม่ส่ง นับเป็นทุกสินค้า)
-   - ส่งก่อนวันนั้น (ไฟล์ที่นำเข้าไปแล้ว): เฉพาะสินค้าใน GOSELL_PRODUCTS (Olive Oil) — ออเดอร์ที่มีสินค้าอื่นปน ใส่เฉพาะบรรทัดของ GoSell
-     ส่วนที่เหลือส่งจากคลังอื่น (หมายเหตุบอกไว้ + ขึ้นในรายการต้องตรวจ) · ออเดอร์ที่ไม่มีสินค้าของ GoSell ไม่อยู่ในไฟล์
+   - ส่งก่อนวันนั้น: ส่งผ่าน MC / GoSell ไปแล้ว ไม่อยู่ในไฟล์ — ยกเว้นออเดอร์ที่มีสินค้าพรีออเดอร์ (MC ถือไว้ On hold ทั้งออเดอร์
+     และเลิกใช้ MC แล้ว — owner 15 ธ.ค. 69) ใส่ทั้งออเดอร์ เมื่อติ๊กสินค้าพรีออเดอร์ว่าส่ง
    - บรรทัดที่ไม่มีรหัสสินค้าไม่อยู่ในไฟล์ แต่ขึ้นเตือนในหมายเหตุ + รายการต้องเช็ก
    - ไฟล์มีเฉพาะออเดอร์ที่ติ๊กยืนยัน (10 ธ.ค. 69 — GoSell ไม่อ่านช่องสถานะ นำเข้าแล้วทุกใบ "รอดำเนินการ")
    - ออเดอร์ขึ้นตามวันส่งจริง: นัดส่งในหมายเหตุ -> ขึ้นในวันนัด (ถึงจะสั่งไว้ก่อน) · ช่อง "บันทึกการจัดส่ง" = "จัดส่งวันที่ d/m/yyyy"
-   - ที่ทำงานอยู่หน้า Operation (เมนูซ้าย เดิมชื่อ "ตีคืน MC") · แท็บ ส่ง / ต้องตรวจ / รอนัดวันส่ง / นัดส่งตามวัน
-   - สรุปให้ทีม Operation: ออเดอร์เข้า / ส่ง / On hold (ต้องตรวจ + รอนัดวันส่ง + นัดส่งตามวัน)
+   - ที่ทำงานอยู่หน้า Operation (เมนูซ้าย เดิมชื่อ "ตีคืน MC") · แบบการ์ด MC เดิม (owner 15 ธ.ค. 69): ช่วงวันที่ · ติ๊กผู้ดูแล ·
+     ติ๊กสินค้า ส่ง/จอง (ออเดอร์ที่มีสินค้าจอง = ไม่ลงไฟล์) · ดูรายการ · ดูรายการที่จอง/ข้าม
+   - สรุปให้ทีม Operation: ออเดอร์เข้า / ส่ง / On hold (จอง/ต้องตรวจ + รอนัดวันส่ง + นัดส่งวันหลัง)
    - ราคาต่อหน่วย = ราคาป้ายของ Pancake, ส่วนลด = ส่วนลดของบิล, COD = ยอดเก็บปลายทางของ Pancake (โอน = 0)
      ใส่ส่วนลดกับ COD ไว้ที่บรรทัดแรกของออเดอร์เท่านั้น (บรรทัดต่อไปเป็น 0 กันนับซ้ำ)                         */
 const GOSELL_HEADERS = ['ลำดับตัวเลข','รหัสคำสั่งซื้อ','เลขพัสดุ','สถานะ','ลูกค้า','หมายเลขโทรศัพท์','ชื่อผู้รับ','ที่อยู่','ตำบล/แขวง','อำเภอ/เขต','จังหวัด','แหล่งที่มาของคำสั่งซื้อ','สินค้า','รหัสสินค้า','รหัสรุ่น','จำนวน','น้ำหนัก','ราคาต่อหน่วย','ส่วนลด','บันทึกการจัดส่ง','หมายเหตุภายใน','คลังสินค้า','รหัสปรับแต่งการสั่งซื้อ','ชำระล่วงหน้า','โอนเงิน','เงินสด','เปลี่ยนด้วยบัตร','ประเทศ','Sync snappy','ค่าขนส่งเก็บจากลูกค้า','ค่าธรรมเนียม','COD','พนง.จัดการสินค้า'];
@@ -9359,15 +9359,17 @@ function buildGoSellRows(leads, products, contactAccountByLead, repeatCtx, perio
     const shipDay = scheduled ? shipDate : orderDate;
     const lines = byLead[leadId] || [];
     const all = lines.filter(p => p['Product Code']);
-    const go = gosellAllProducts(shipDay, noDate) ? all : all.filter(isGoSellItem);
-    if(!go.length) return;                                     // ไม่มีสินค้าของ GoSell = ไม่ใช่งานของไฟล์นี้
-    const noCode = gosellAllProducts(shipDay, noDate) ? lines.filter(p => !p['Product Code'] && (Number(p['Quantity']) || 0) > 0) : [];
+    // ก่อน GOSELL_ALL_FROM: เหลือส่งเฉพาะออเดอร์ที่ MC ถือไว้ (มีพรีออเดอร์) — ทั้งออเดอร์ (owner 15 ธ.ค. 69)
+    const whole = gosellAllProducts(shipDay, noDate) || all.some(isPreorderItem);
+    const go = whole ? all : [];
+    if(!go.length) return;                                     // ส่งไปแล้ว / ไม่มีสินค้า = ไม่ใช่งานของไฟล์นี้
+    const noCode = whole ? lines.filter(p => !p['Product Code'] && (Number(p['Quantity']) || 0) > 0) : [];
     const qtyOf = p => Number(p['Quantity']) || 0;
     const orderNo = /^PK-\d+$/.test(leadId) ? Number(leadId.slice(3)) : leadId;
     const fromPeriod = !period || period.has(orderDate);
     let kind = '';
     if(!period) kind = 'row';
-    else if(noDate) kind = orderDate <= period.last && gosellDaysBetween(orderDate, period.last) <= GOSELL_NODATE_DAYS ? 'row' : '';
+    else if(noDate) kind = period.has(orderDate) || (orderDate <= period.last && gosellDaysBetween(orderDate, period.last) <= GOSELL_NODATE_DAYS) ? 'row' : '';
     else if(period.has(shipDay)) kind = 'row';
     else if(scheduled && shipDay > period.last && orderDate <= period.last && gosellDaysBetween(orderDate, period.last) <= GOSELL_AHEAD_DAYS) kind = 'later';
     if(!kind) return;
@@ -9399,7 +9401,8 @@ function buildGoSellRows(leads, products, contactAccountByLead, repeatCtx, perio
     const rep = repeatCtx ? mcRepeatOf(lead, go, repeatCtx) : null;
     const why = [];
     if(rep && rep.hold) why.push('ลูกค้าสั่งซ้ำ (สินค้าเดิม)');
-    if(!go.every(isSkuApproved)) why.push('สินค้ายังไม่อนุมัติ (ติ๊กในการ์ด MC)');
+    const heldSku = [...new Set(go.filter(p => !isSkuApproved(p)).map(p => String(p['Product Code'] || '').trim().toUpperCase()))];
+    if(heldSku.length) why.push('จอง ' + heldSku.map(k => gosellProductName(k, go.find(p => String(p['Product Code'] || '').trim().toUpperCase() === k))).join(', '));
     const hold = noDate || why.length > 0;
     const ov = confirmOf ? confirmOf(leadId) : undefined;
     const confirmed = typeof ov === 'boolean' ? ov : !hold;
@@ -9465,7 +9468,10 @@ function buildGoSellRows(leads, products, contactAccountByLead, repeatCtx, perio
     if(check.length) flagged.push({ leadId, name, notes: check.join('; ') });
   });
   later.sort((a, b) => a.shipDate.localeCompare(b.shipDate) || String(a.orderNo).localeCompare(String(b.orderNo)));
-  const scope = !period || period.last >= GOSELL_ALL_FROM ? 'ทุกสินค้า' : Object.values(GOSELL_PRODUCTS).join(', ');
+  const first = period ? (period.first || period.last) : '';
+  const scope = !period || first >= GOSELL_ALL_FROM ? 'ทุกสินค้า'
+    : period.last < GOSELL_ALL_FROM ? 'เฉพาะออเดอร์พรีออเดอร์ (ก่อน ' + gosellThShort(GOSELL_ALL_FROM) + ')'
+    : 'ทุกสินค้า (ก่อน ' + gosellThShort(GOSELL_ALL_FROM) + ' เฉพาะพรีออเดอร์)';
   return { rows, later, skipped, flagged, repCounts, nHold, nCarried, nSplit, units, orders: seq, scope };
 }
 
@@ -13896,10 +13902,12 @@ function renderMcCard(){
 }
 
 /* GOSELL CARD START — ที่ทำงานส่งของ GoSell ในหน้า Operation (เจ้าของ 10 ธ.ค. 69: ย้ายจากหลังบ้านไปหน้า "ตีคืน MC" ของทีม Operation)
-   วันของตัวเอง (ไม่ใช้ช่วงวันที่ของแดชบอร์ด) · แท็บ ส่งวันนี้ / ต้องตรวจ / รอนัดวันส่ง / นัดส่งตามวัน · แถบวันส่ง 2 สัปดาห์
-   ติ๊กที่เลือกจำไว้ในเครื่อง (localStorage) 45 วัน — รีเฟรชแล้วไม่หาย */
-let gosellDay = '', gosellTab = 'ship', gosellSchedDay = '', GOSELL_OPS_TEXT = '', GOSELL_LAST = null;
-const GOSELL_CONFIRM_KEY = 'hylme_gosell_confirm_v1';
+   แบบการ์ด MC เดิม (เจ้าของ 15 ธ.ค. 69 — หน้ารายวันดูทีละวันแล้วงง ดึงออเดอร์ค้างหลายวัน เช่นพรีออเดอร์ ไม่ได้):
+   ช่วงวันส่งของตัวเอง (ไม่ใช้ช่วงวันที่ของแดชบอร์ด) · ติ๊กผู้ดูแล · ติ๊กสินค้า ส่ง/จอง (พรีออเดอร์เริ่มที่จอง) ·
+   ออเดอร์ที่มีสินค้าจอง / ลูกค้าสั่งซ้ำ / รอนัดวันส่ง = ไม่ลงไฟล์ (GoSell ไม่อ่านช่องสถานะ) · ย้ายไปส่ง / เอาออก รายออเดอร์ได้
+   ติ๊กสินค้า + ติ๊กรายออเดอร์ จำไว้ในเครื่อง (localStorage) — ติ๊กรายออเดอร์ 45 วัน */
+let gosellFrom = '', gosellTo = '', gosellShow = '', GOSELL_OPS_TEXT = '', GOSELL_LAST = null;
+const GOSELL_CONFIRM_KEY = 'hylme_gosell_confirm_v1', GOSELL_SKU_KEY = 'hylme_gosell_sku_v1';
 let gosellConfirmLoaded = false;
 function gosellLoadConfirm(){
   if(gosellConfirmLoaded) return;
@@ -13907,6 +13915,10 @@ function gosellLoadConfirm(){
   try{
     const raw = JSON.parse(localStorage.getItem(GOSELL_CONFIRM_KEY) || '{}'), cut = Date.now() - 45 * 864e5;
     Object.entries(raw).forEach(([id, v]) => { if(Array.isArray(v) && v[1] > cut && !(id in gosellConfirm)) gosellConfirm[id] = !!v[0]; });
+  }catch(e){}
+  try{
+    const sk = JSON.parse(localStorage.getItem(GOSELL_SKU_KEY) || '{}');
+    Object.entries(sk).forEach(([k, v]) => { if(!Object.prototype.hasOwnProperty.call(mcApproval, k)) mcApproval[k] = !!v; });
   }catch(e){}
 }
 function gosellSaveConfirm(){
@@ -13916,6 +13928,7 @@ function gosellSaveConfirm(){
     localStorage.setItem(GOSELL_CONFIRM_KEY, JSON.stringify(out));
   }catch(e){}
 }
+function gosellSaveSku(){ try{ localStorage.setItem(GOSELL_SKU_KEY, JSON.stringify(mcApproval)); }catch(e){} }
 function gosellSetConfirm(id, v){ if(v === undefined) delete gosellConfirm[id]; else gosellConfirm[id] = v; gosellSaveConfirm(); renderGoSellCard(); }
 function gosellDefaultDay(){
   const today = ymd(new Date());
@@ -13923,11 +13936,15 @@ function gosellDefaultDay(){
   const last = days.length ? days.reduce((a, b) => (a > b ? a : b)) : today;
   return last >= today ? today : last;
 }
+function gosellRange(){
+  if(!gosellTo) gosellTo = gosellDefaultDay();
+  if(!gosellFrom || gosellFrom > gosellTo) gosellFrom = gosellTo;
+  return [gosellFrom, gosellTo];
+}
 function gosellBuilt(){
-  if(!gosellDay) gosellDay = gosellDefaultDay();
-  const day = gosellDay;
+  const [from, to] = gosellRange();
   return buildGoSellRows(DATA.historyLeads || [], DATA.historyProducts || [], DATA.contactAccountByLead, mcRepeatCtx(),
-    { has: d => d === day, last: day }, id => gosellConfirm[id], r => !gosellExcludedReps.has(r));
+    { has: d => d >= from && d <= to, first: from, last: to }, id => gosellConfirm[id], r => !gosellExcludedReps.has(r));
 }
 function renderGoSellRepFilter(counts){
   const wrap = document.getElementById('gosellRepFilter');
@@ -13938,89 +13955,102 @@ function renderGoSellRepFilter(counts){
       <button class="table-toggle" data-gsrepall="0">ล้าง</button></div>
     <div class="rep-check-list">${reps.map(r => `<label class="rep-check"><input type="checkbox" data-gsrep="${cpEsc(r)}" ${gosellExcludedReps.has(r) ? '' : 'checked'}> ${cpEsc(r)} <span class="n">(${counts[r]})</span></label>`).join('')}</div>`;
 }
+// สินค้าในออเดอร์ของช่วงนี้ — ติ๊ก = ส่ง · ไม่ติ๊ก = จอง (ออเดอร์ที่มีสินค้าจองแม้ตัวเดียว ไม่ลงไฟล์)
+function gosellSkuList(b){
+  const by = {};
+  b.rows.forEach(r => {
+    if(!r.sku) return;
+    const o = by[r.sku] || (by[r.sku] = { sku: r.sku, name: r.product, orders: new Set() });
+    o.orders.add(r.leadId);
+  });
+  return Object.values(by).map(o => {
+    const p = { 'Product Code': o.sku, 'Product Name': o.name };
+    return { sku: o.sku, name: o.name, n: o.orders.size, pre: isPreorderItem(p), on: isSkuApproved(p) };
+  }).sort((a, b) => (a.pre - b.pre) || b.n - a.n || a.name.localeCompare(b.name, 'th'));
+}
+function renderGoSellSkuFilter(b){
+  const wrap = document.getElementById('gosellSkuFilter');
+  const list = gosellSkuList(b);
+  GOSELL_LAST.skus = list;
+  if(!list.length){ wrap.innerHTML = ''; return; }
+  wrap.innerHTML = `<div class="rep-filter-head">สินค้า — ติ๊ก = <b>ส่ง</b>, ไม่ติ๊ก = <b>จอง</b> (ไม่ลงไฟล์)
+      <button class="table-toggle" data-gsskuall="0">จองทั้งหมด</button>
+      <button class="table-toggle" data-gsskuall="1">ส่งทั้งหมด</button>
+      <button class="table-toggle" data-gsskuall="d">ค่าเริ่มต้น</button></div>
+    <div class="rep-check-list">${list.map(o => `<label class="rep-check"><input type="checkbox" data-gssku="${cpEsc(o.sku)}" ${o.on ? 'checked' : ''}> ${cpEsc(o.name)} <span class="n">(${cpEsc(o.sku)} · ${fmtNum(o.n)} ออเดอร์)</span>${o.pre ? ' <span class="gs-tag warn">พรีออเดอร์</span>' : ''}</label>`).join('')}</div>
+    <div class="gs-hint" style="margin:-6px 0 12px;">* ออเดอร์ที่มีสินค้า "จอง" ปนอยู่แม้แต่ตัวเดียว จะไม่ลงไฟล์ทั้งออเดอร์ · พรีออเดอร์เริ่มที่จอง — ของเข้าแล้วติ๊กครั้งเดียว เครื่องนี้จำไว้</div>`;
+}
 function gosellDayLabel(d){
   const t = ymd(new Date());
   const wd = GOSELL_TH_WD[new Date(d + 'T00:00:00Z').getUTCDay()];
   return (d === t ? 'วันนี้ · ' : '') + wd + '. ' + gosellThShort(d) + ' ' + String(Number(d.slice(0, 4)) + 543).slice(2);
 }
+function gosellRangeLabel(from, to){
+  return from === to ? gosellDayLabel(from) : `${gosellThShort(from)} – ${gosellThShort(to)} ${String(Number(to.slice(0, 4)) + 543).slice(2)}`;
+}
 function renderGoSellCard(){
   const sum = document.getElementById('gosellSummary');
   if(!sum || !DATA || !document.body.classList.contains('page-returns')) return;
   gosellLoadConfirm();
-  const b = gosellBuilt(), s = gosellStats(b), day = gosellDay;
+  const b = gosellBuilt(), s = gosellStats(b), [from, to] = gosellRange();
   GOSELL_LAST = b;
   const locked = !!(window.HylmeVault && HylmeVault.isLocked());
-  const dateIn = document.getElementById('gsDate');
-  if(dateIn) dateIn.value = day;
-  document.getElementById('gosellSub').textContent = `${gosellDayLabel(day)} · ${b.scope} · ออเดอร์ขึ้นตามวันส่งจริง · ไฟล์มีเฉพาะออเดอร์ที่ติ๊ก`;
+  const label = gosellRangeLabel(from, to);
+  document.getElementById('gsFrom').value = from;
+  document.getElementById('gsTo').value = to;
+  document.getElementById('gosellSub').textContent = `${label} · ${b.scope} · ออเดอร์ขึ้นตามวันส่งจริง · ไฟล์มีเฉพาะออเดอร์ที่พร้อมส่ง`;
   renderGoSellRepFilter(b.repCounts);
-  GOSELL_OPS_TEXT = gosellOpsText(b, gosellThShort(day));
+  renderGoSellSkuFilter(b);
+  GOSELL_OPS_TEXT = gosellOpsText(b, label);
 
-  // ---- ตัวเลข ----
+  // ---- สรุป ----
   const hold = s.review.length + s.nodate.length + s.later.length;
   const tile = (l, v, sub, cls) => `<div class="gs-tile ${cls || ''}"><div class="l">${l}</div><div class="v">${fmtNum(v)}</div><div class="s">${sub}</div></div>`;
-  sum.innerHTML = (locked ? `<div class="gs-warn">🔒 เข้าด้วยรหัสพนักงาน — ชื่อ/เบอร์/ที่อยู่ถูกปิดบัง ดูรายการได้ แต่ดาวน์โหลดไฟล์ส่งของไม่ได้ (ต้องใช้รหัสแอดมิน)</div>` : '')
+  sum.innerHTML = (locked ? `<div class="gs-warn">🔒 เข้าด้วยรหัสพนักงาน — ชื่อ/เบอร์/ที่อยู่ถูกปิดบัง ดูได้แต่ดาวน์โหลดไฟล์ไม่ได้</div>` : '')
     + `<div class="gs-tiles">
-      ${tile('ออเดอร์เข้า', s.inPeriod, 'สั่งในวันนี้ (มีสินค้าของ GoSell)')}
-      ${tile('ส่ง', s.ship, `${fmtNum(s.shipUnits)} ชิ้น · COD ฿${fmtNum(s.shipCod)}`, 'pos')}
-      ${tile('On hold', hold, `ตรวจ ${s.review.length} · รอวัน ${s.nodate.length} · นัดส่ง ${s.later.length}`, hold ? 'neg' : '')}
-      ${tile('ไม่ใส่ไฟล์', s.skipped.length, s.skipped.length ? s.skipped.map(x => x.orderNo).join(', ') + ' — ไม่รู้ว่า COD หรือโอน' : 'ไม่รู้ว่า COD หรือโอน')}
+      ${tile('ออเดอร์เข้า', s.inPeriod, from === to ? 'สั่งในวันนี้' : 'สั่งในช่วงนี้')}
+      ${tile('พร้อมส่ง', s.ship, `${fmtNum(s.shipUnits)} ชิ้น · COD ฿${fmtNum(s.shipCod)}`, 'pos')}
+      ${tile('จอง / ไม่ลงไฟล์', hold, `จอง/ตรวจ ${s.review.length} · รอวัน ${s.nodate.length} · นัดส่งวันหลัง ${s.later.length}`, hold ? 'neg' : '')}
+      ${tile('ข้าม', s.skipped.length, s.skipped.length ? 'ไม่รู้ว่า COD หรือโอน' : 'ไม่มี')}
     </div>`;
 
-  // ---- แถบวันส่ง 2 สัปดาห์ ----
-  const perDay = {};
-  s.later.forEach(x => { perDay[x.shipDate] = (perDay[x.shipDate] || 0) + 1; });
-  const end = gosellAddDays(day, 13);
-  const beyond = s.later.filter(x => x.shipDate > end).length;
-  let cal = '';
-  for(let i = 0; i < 14; i++){
-    const d = gosellAddDays(day, i), n = i === 0 ? s.ship : (perDay[d] || 0);
-    const w = i === 0 ? (d === ymd(new Date()) ? 'วันนี้' : 'วันที่เลือก') : GOSELL_TH_WD[new Date(d + 'T00:00:00Z').getUTCDay()];
-    cal += `<button class="gs-day${i === 0 ? ' on' : ''}${n ? '' : ' zero'}" data-gsday="${d}" title="${gosellThShort(d)}"><div class="w">${w}</div><div class="d">${Number(d.slice(8))}</div><div class="n">${n || '–'}</div></button>`;
-  }
-  if(beyond) cal += `<button class="gs-day more" data-gstab="sched"><div class="w">หลังนั้น</div><div class="d">+</div><div class="n">${beyond}</div></button>`;
-  cal += `<button class="gs-day nodate${s.nodate.length ? '' : ' zero'}" data-gstab="nodate"><div class="w">ไม่มีวัน</div><div class="d">?</div><div class="n">${s.nodate.length || '–'}</div></button>`;
-  document.getElementById('gosellCal').innerHTML = cal;
-
-  // ---- แท็บ ----
-  const tabs = [['ship', 'ส่ง', s.ship], ['review', 'ต้องตรวจ', s.review.length], ['nodate', 'รอนัดวันส่ง', s.nodate.length], ['sched', 'นัดส่งตามวัน', s.later.length]];
-  document.getElementById('gosellTabs').innerHTML = tabs.map(([k, l, n]) =>
-    `<button data-gstab="${k}" class="${gosellTab === k ? 'active' : ''}">${l} <span class="gs-count">${fmtNum(n)}</span></button>`).join('');
-
+  // ---- รายการ (เปิดด้วยปุ่ม แบบการ์ด MC) ----
   const esc = cpEsc, num = 'class="num"';
   const sub = t => t ? `<div class="gs-sub">${t}</div>` : '';
   const area = r => esc([r.sub, r.dist, r.province].filter(Boolean).join(' / '));
   const codTxt = c => c ? fmtBahtFull(c) : '<span class="gs-muted">โอนแล้ว</span>';
   const th = cols => `<thead><tr>${cols.map(c => `<th${/^(จำนวน|COD)$/.test(c) ? ' style="text-align:right"' : ''}>${c}</th>`).join('')}</tr></thead>`;
-  const lineQty = id => b.rows.filter(x => x.leadId === id).reduce((a, x) => a + x.qty, 0);
-  const moveBtn = r => `<button class="table-toggle" data-gsmove="${esc(r.leadId)}">ย้ายไปส่ง →</button>`;
+  const linesOf = id => b.rows.filter(x => x.leadId === id);
+  const items = id => linesOf(id).map(x => `${esc(x.sku)} × ${fmtNum(x.qty)}`).join('<br>');
+  const qtyOf = id => linesOf(id).reduce((a, x) => a + x.qty, 0);
   const empty = t => `<div class="gs-empty">${t}</div>`;
+  document.getElementById('gsShowShip').classList.toggle('active', gosellShow === 'ship');
+  document.getElementById('gsShowHold').classList.toggle('active', gosellShow === 'hold');
   let body = '';
-  if(gosellTab === 'ship'){
+  if(gosellShow === 'ship'){
     const list = b.rows.filter(r => r.first && r.confirmed);
-    body = list.length ? `<table class="order-table">${th(['', 'เลขออเดอร์', 'ชื่อผู้รับ', 'ตำบล / อำเภอ / จังหวัด', 'จำนวน', 'COD', 'หมายเหตุ'])}<tbody>${list.map(r => `<tr>
-        <td style="width:28px;"><input type="checkbox" checked data-gsoff="${esc(r.leadId)}" data-gshold="${r.hold ? 1 : 0}" class="gs-check" title="ติ๊กออก = ย้ายไป On hold"></td>
-        <td><b>${r.orderNo}</b>${sub([r.scheduled && !r.fromPeriod ? `<span class="gs-tag">นัดส่งวันนี้ · สั่ง ${gosellThShort(r.orderDate)}</span>` : '', r.hold ? '<span class="gs-tag warn">ย้ายมาเอง</span>' : ''].join(' '))}</td>
+    body = list.length ? `<div class="gs-hint" style="margin:0 0 8px;">ทุกออเดอร์ด้านล่างจะอยู่ในไฟล์ · ติ๊กออก = ย้ายไปจอง</div><table class="order-table">${th(['', 'เลขออเดอร์', 'วันส่ง', 'ชื่อผู้รับ', 'ตำบล / อำเภอ / จังหวัด', 'สินค้า', 'จำนวน', 'COD', 'หมายเหตุ'])}<tbody>${list.map(r => `<tr>
+        <td style="width:28px;"><input type="checkbox" checked data-gsoff="${esc(r.leadId)}" data-gshold="${r.hold ? 1 : 0}" class="gs-check" title="ติ๊กออก = ย้ายไปจอง"></td>
+        <td><b>${r.orderNo}</b>${sub(r.hold ? '<span class="gs-tag">ย้ายมาส่งเอง</span>' : '')}</td>
+        <td>${gosellThShort(r.shipDay)}${sub(r.shipDay !== r.orderDate ? 'สั่ง ' + gosellThShort(r.orderDate) : '')}</td>
         <td>${esc(r.name) || '<span class="gs-neg">— ไม่มีชื่อ —</span>'}</td><td>${area(r)}</td>
-        <td ${num}>${fmtNum(lineQty(r.leadId))}</td><td ${num}>${codTxt(r.cod)}</td>
-        <td class="gs-note">${mcNoteHtml(r.scheduled ? r.notes.replace(/^นัดส่ง [^;]*;? ?/, '') : r.notes)}</td></tr>`).join('')}</tbody></table>`
-      : empty('ไม่มีออเดอร์ที่ต้องส่งวันนี้');
-  } else if(gosellTab === 'review' || gosellTab === 'nodate'){
-    const list = gosellTab === 'review' ? s.review : s.nodate;
-    body = list.length ? `<table class="order-table">${th(['เลขออเดอร์', 'ชื่อผู้รับ', gosellTab === 'review' ? 'เหตุผล' : 'วันที่สั่ง', 'หมายเหตุ', 'จำนวน', 'COD', ''])}<tbody>${list.map(r => `<tr>
-        <td><b>${r.orderNo}</b></td><td>${esc(r.name) || '-'}</td>
-        <td>${gosellTab === 'review' ? `<span class="gs-tag warn">${esc(r.why)}</span>` : gosellThShort(r.orderDate) + ` <span class="gs-muted">(${gosellDaysBetween(r.orderDate, day)} วันแล้ว)</span>`}</td>
-        <td class="gs-note">${mcNoteHtml(gosellTab === 'review' ? r.notes : r.adminNote)}</td>
-        <td ${num}>${fmtNum(lineQty(r.leadId))}</td><td ${num}>${codTxt(r.cod)}</td><td style="text-align:right">${moveBtn(r)}</td></tr>`).join('')}</tbody></table>`
-      + (gosellTab === 'nodate' ? `<div class="gs-hint">ใส่วันที่ในหมายเหตุ Pancake (เช่น "จัดส่ง 28 ธ.ค.") แล้วออเดอร์จะไปขึ้นวันนั้นเอง · ค้างในแท็บนี้ไม่เกิน ${GOSELL_NODATE_DAYS} วันหลังวันสั่ง</div>` : '')
-      : empty(gosellTab === 'review' ? 'ไม่มีออเดอร์ที่ต้องตรวจ' : 'ไม่มีออเดอร์ที่รอนัดวันส่ง');
-  } else {
-    const list = gosellSchedDay ? s.later.filter(x => x.shipDate === gosellSchedDay) : s.later;
-    body = (gosellSchedDay ? `<div class="gs-hint" style="margin:0 0 8px;">เฉพาะวันส่ง ${gosellThShort(gosellSchedDay)} · <button class="table-toggle" data-gsschedall="1">ดูทุกวัน</button></div>` : '')
-      + (list.length ? `<table class="order-table">${th(['วันส่ง', 'เลขออเดอร์', 'ชื่อผู้รับ', 'วันที่สั่ง', 'หมายเหตุ', 'จำนวน', 'COD'])}<tbody>${list.map(x => `<tr>
-        <td><b>${gosellThShort(x.shipDate)}</b></td><td>${x.orderNo}</td><td>${esc(x.name) || '-'}</td><td>${gosellThShort(x.orderDate)}</td>
-        <td class="gs-note">${mcNoteHtml(x.note)}</td><td ${num}>${fmtNum(x.units)}</td><td ${num}>${codTxt(x.cod)}</td></tr>`).join('')}</tbody></table>
-        <div class="gs-hint">ไม่อยู่ในไฟล์ · ขึ้นในแท็บ "ส่ง" ของวันนั้นเอง</div>` : empty('ไม่มีออเดอร์นัดส่งหลังวันนี้'));
+        <td>${items(r.leadId)}</td><td ${num}>${fmtNum(qtyOf(r.leadId))}</td><td ${num}>${codTxt(r.cod)}</td>
+        <td class="gs-note">${mcNoteHtml(r.notes)}</td></tr>`).join('')}</tbody></table>`
+      : empty('ไม่มีออเดอร์ที่พร้อมส่งในช่วงนี้');
+  } else if(gosellShow === 'hold'){
+    const moveBtn = r => `<button class="table-toggle" data-gsmove="${esc(r.leadId)}">ย้ายไปส่ง →</button>`;
+    const held = [
+      ...s.review.map(r => ({ r, why: `<span class="gs-tag warn">${esc(r.why || 'ต้องตรวจ')}</span>`, note: r.notes, btn: moveBtn(r) })),
+      ...s.nodate.map(r => ({ r, why: `<span class="gs-tag warn">รอนัดวันส่ง</span>${sub(gosellDaysBetween(r.orderDate, to) + ' วันแล้ว')}`, note: r.adminNote, btn: moveBtn(r) })),
+    ];
+    const rows = held.map(({ r, why, note, btn }) => `<tr><td><b>${r.orderNo}</b>${sub('สั่ง ' + gosellThShort(r.orderDate))}</td><td>${esc(r.name) || '-'}</td><td>${why}</td>
+        <td>${items(r.leadId)}</td><td class="gs-note">${mcNoteHtml(note)}</td><td ${num}>${codTxt(r.cod)}</td><td style="text-align:right">${btn}</td></tr>`)
+      .concat(s.later.map(x => `<tr><td><b>${x.orderNo}</b>${sub('สั่ง ' + gosellThShort(x.orderDate))}</td><td>${esc(x.name) || '-'}</td>
+        <td><span class="gs-tag">นัดส่ง ${gosellThShort(x.shipDate)}</span></td><td>${fmtNum(x.units)} ชิ้น</td><td class="gs-note">${mcNoteHtml(x.note)}</td><td ${num}>${codTxt(x.cod)}</td><td class="gs-muted" style="text-align:right">ขึ้นเองเมื่อเลือกวันนั้น</td></tr>`))
+      .concat(s.skipped.map(x => `<tr><td><b>${x.orderNo}</b></td><td>${esc(x.name) || '-'}</td><td><span class="gs-tag warn">ข้าม</span></td><td></td><td class="gs-note">${esc(x.reason)}</td><td></td><td></td></tr>`));
+    body = rows.length ? `<table class="order-table">${th(['เลขออเดอร์', 'ชื่อผู้รับ', 'เหตุผล', 'สินค้า', 'หมายเหตุ', 'COD', ''])}<tbody>${rows.join('')}</tbody></table>
+        <div class="gs-hint">รอนัดวันส่ง: ใส่วันที่ในหมายเหตุ Pancake (เช่น "จัดส่ง 28 ธ.ค.") แล้วออเดอร์จะขึ้นในวันนั้นเอง</div>`
+      : empty('ไม่มีออเดอร์ที่จองหรือถูกข้ามในช่วงนี้');
   }
   document.getElementById('gosellPreviewWrap').innerHTML = body;
 
@@ -14032,29 +14062,38 @@ function renderGoSellCard(){
   btn.style.opacity = btn.disabled ? .5 : 1;
 }
 const GOSELL_MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function gosellFileName(from, to){
+  const p = d => { const x = d.split('-'); return x[2] + GOSELL_MON[Number(x[1]) - 1]; };
+  return `HYLME_GoSell_${from === to ? p(to) : p(from) + '-' + p(to)}.xlsx`;
+}
 function exportGoSell(){
   if(!DATA) return;
-  if(window.HylmeVault && HylmeVault.isLocked()){ alert('ต้องเข้าด้วยรหัสแอดมินถึงจะดาวน์โหลดไฟล์ส่งของได้ (ชื่อ/เบอร์ถูกปิดบัง)'); return; }
+  if(window.HylmeVault && HylmeVault.isLocked()){ alert('ต้องเข้าด้วยรหัสแอดมินถึงจะดาวน์โหลดไฟล์ส่งของได้ (ชื่อ/เบอร์ถูกปิดบังอยู่)'); return; }
   const rows = gosellFileRows(gosellBuilt().rows);
-  if(!rows.length){ alert('ไม่มีออเดอร์ที่ติ๊กส่งในวันนี้'); return; }
+  if(!rows.length){ alert('ไม่มีออเดอร์ที่พร้อมส่งในช่วงนี้'); return; }
   const ws = XLSX.utils.aoa_to_sheet([GOSELL_HEADERS, ...gosellAoa(rows)]);
   ws['!cols'] = GOSELL_HEADERS.map((_, i) => ({ wch: GOSELL_COL_WIDTHS[i] || 12 }));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'ชีต1');
-  const d = gosellDay.split('-');
-  XLSX.writeFile(wb, `HYLME_GoSell_${d[2]}${GOSELL_MON[Number(d[1]) - 1]}${gosellDay >= GOSELL_ALL_FROM ? '' : '_Olive'}.xlsx`);
+  const [from, to] = gosellRange();
+  XLSX.writeFile(wb, gosellFileName(from, to));
+}
+function gosellQuick(q){
+  const t = ymd(new Date());
+  if(q === 'today'){ gosellFrom = gosellTo = t; }
+  else if(q === 'yest'){ gosellFrom = gosellTo = gosellAddDays(t, -1); }
+  else if(q === '7'){ gosellTo = t; gosellFrom = gosellAddDays(t, -6); }
+  else if(q === 'month'){ gosellTo = t; gosellFrom = t.slice(0, 8) + '01'; }
 }
 function gosellWire(){
   const card = document.getElementById('gosellCard');
   if(!card) return;
   try{ const t = localStorage.getItem('hylme_ops_tab'); opsTab = t === 'returns' || t === 'stock' ? t : 'ship'; }catch(err){}
   applyOpsTab();
-  const go = d => { if(/^\d{4}-\d{2}-\d{2}$/.test(d)){ gosellDay = d; gosellSchedDay = ''; renderGoSellCard(); } };
+  const isDay = d => /^\d{4}-\d{2}-\d{2}$/.test(d);
   document.getElementById('btnExportGoSell').addEventListener('click', exportGoSell);
-  document.getElementById('gsPrev').addEventListener('click', () => go(gosellAddDays(gosellDay || gosellDefaultDay(), -1)));
-  document.getElementById('gsNext').addEventListener('click', () => go(gosellAddDays(gosellDay || gosellDefaultDay(), 1)));
-  document.getElementById('gsToday').addEventListener('click', () => go(ymd(new Date())));
-  document.getElementById('gsDate').addEventListener('change', e => go(e.target.value));
+  document.getElementById('gsFrom').addEventListener('change', e => { if(isDay(e.target.value)){ gosellFrom = e.target.value; if(gosellTo && gosellFrom > gosellTo) gosellTo = gosellFrom; renderGoSellCard(); } });
+  document.getElementById('gsTo').addEventListener('change', e => { if(isDay(e.target.value)){ gosellTo = e.target.value; if(gosellFrom && gosellFrom > gosellTo) gosellFrom = gosellTo; renderGoSellCard(); } });
   document.getElementById('gsOpsCopy').addEventListener('click', () => {
     const done = () => { const el = document.getElementById('gsOpsCopied'); el.style.display = ''; setTimeout(() => { el.style.display = 'none'; }, 2000); };
     if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(GOSELL_OPS_TEXT).then(done, () => {});
@@ -14062,22 +14101,23 @@ function gosellWire(){
   card.addEventListener('click', e => {
     const t = e.target.closest('button');
     if(!t) return;
-    if(t.dataset.gstab){ gosellTab = t.dataset.gstab; gosellSchedDay = ''; renderGoSellCard(); }
-    else if(t.dataset.gsday){
-      if(t.dataset.gsday === gosellDay){ gosellTab = 'ship'; renderGoSellCard(); }
-      else { gosellTab = 'sched'; gosellSchedDay = t.dataset.gsday; renderGoSellCard(); }
-    }
+    if(t.dataset.gsq){ gosellQuick(t.dataset.gsq); renderGoSellCard(); }
+    else if(t.dataset.gsshow){ gosellShow = gosellShow === t.dataset.gsshow ? '' : t.dataset.gsshow; renderGoSellCard(); }
     else if(t.dataset.gsmove) gosellSetConfirm(t.dataset.gsmove, true);
-    else if(t.dataset.gsschedall){ gosellSchedDay = ''; renderGoSellCard(); }
     else if(t.dataset.gsrepall){
       Object.keys((GOSELL_LAST && GOSELL_LAST.repCounts) || {}).forEach(r => { if(t.dataset.gsrepall === '1') gosellExcludedReps.delete(r); else gosellExcludedReps.add(r); });
       renderGoSellCard();
+    }
+    else if(t.dataset.gsskuall){
+      ((GOSELL_LAST && GOSELL_LAST.skus) || []).forEach(o => { if(t.dataset.gsskuall === 'd') delete mcApproval[o.sku]; else mcApproval[o.sku] = t.dataset.gsskuall === '1'; });
+      gosellSaveSku(); renderGoSellCard();
     }
   });
   card.addEventListener('change', e => {
     const t = e.target;
     if(t.dataset.gsoff) gosellSetConfirm(t.dataset.gsoff, t.dataset.gshold === '1' ? undefined : false);
     else if(t.dataset.gsrep !== undefined){ if(t.checked) gosellExcludedReps.delete(t.dataset.gsrep); else gosellExcludedReps.add(t.dataset.gsrep); renderGoSellCard(); }
+    else if(t.dataset.gssku){ mcApproval[t.dataset.gssku] = t.checked; gosellSaveSku(); renderGoSellCard(); }
   });
   document.getElementById('stockRowOps').addEventListener('click', stockMoveClick);
   const seg = document.getElementById('opsSeg');
