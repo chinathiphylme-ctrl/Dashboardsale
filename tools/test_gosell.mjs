@@ -289,7 +289,7 @@ ok(/localStorage\.setItem\(GOSELL_CONFIRM_KEY/.test(html), 'ticks remembered on 
 ok(/HylmeVault\.isLocked\(\)/.test(html.slice(html.indexOf('function exportGoSell(')).slice(0, 400)), 'staff login (masked data) cannot download the file');
 ok(/gosellExcludedReps\.has\(r\)/.test(html), 'own rep filter');
 ok(/writeText\(GOSELL_OPS_TEXT\)/.test(html), 'copy button for the operations summary');
-ok(!/_Olive\.xlsx/.test(html) && /gosellSub'\)\.textContent = `\$\{label\} · \$\{b\.scope\}/.test(html), 'card label = range + scope (no fixed "Olive")');
+ok(!/_Olive\.xlsx/.test(html) && /gosellSub'\)\.textContent = gift \?[\s\S]{0,200}: `\$\{label\} · \$\{b\.scope\}/.test(html), 'card label = range + scope (no fixed "Olive")');
 // ---- MC-style card (owner 15 Dec 2026): own date range, product ticks ship / hold, remembered on this device ----
 ok(/\{ has: d => d >= from && d <= to, first: from, last: to \}/.test(html), 'card reads a date range (from..to), not one day');
 ok(/data-gssku=/.test(html) && /mcApproval\[t\.dataset\.gssku\] = t\.checked; gosellSaveSku\(\)/.test(html), 'product ticks set ship / hold and are saved');
@@ -297,5 +297,27 @@ ok(/localStorage\.getItem\(GOSELL_SKU_KEY\)/.test(html), 'product ticks loaded b
 ok(/data-gsq="today"/.test(html) && /data-gsq="7"/.test(html) && /data-gsq="month"/.test(html), 'quick range buttons');
 ok(!html.includes('id="gosellCal"') && !html.includes('id="gosellTabs"'), 'old daily calendar / tabs gone');
 ok(html.includes('id="stockRowOps"') && html.includes('data-ops="stock"') && /\['stockRow', 'stockRowOps'\]/.test(html), 'stock table also drawn in the Operation page (tab สต็อก)');
+// ---- gift basket 1,590 (owner 15 Dec 2026): messenger orders, their own file; out of the GoSell file ----
+vm.runInContext('GOSELL_ALL_FROM = ' + JSON.stringify(REAL_FROM), ctx);
+ctx.isPreorderItem = () => false; ctx.isSkuApproved = () => true;
+const PG = { has: (d) => d === '2026-12-12', first: '2026-12-12', last: '2026-12-12' };
+const LG = [
+  lead('PK-701', 'Facebook, COD', { __cod: 1590, __disc: 0, __grossIncl: 1590, __date: '2026-12-12' }),   // olive x4 at 1,590 = basket
+  lead('PK-702', 'Facebook, COD', { __cod: 1390, __disc: 0, __grossIncl: 1390, __date: '2026-12-12' }),   // olive x4 at 1,390 = not a basket
+  lead('PK-703', 'Facebook, COD', { __cod: 2080, __disc: 0, __grossIncl: 2080, __date: '2026-12-12' }),   // olive x4 + daily x1 = not a basket
+  lead('PK-704', 'Facebook, โอน', { __cod: 0, __disc: 0, __grossIncl: 3180, __date: '2026-12-12' }),      // olive x8 at 3,180 = 2 baskets
+];
+const IG = [item('PK-701', 'HM-OL-01', 4, 500), item('PK-702', 'HM-OL-01', 4, 500), item('PK-703', 'HM-OL-01', 4, 500), item('PK-703', 'HM-DOB-01', 1, 490), item('PK-704', 'HM-OL-01', 8, 500)];
+const cabG = cab11(LG.map((l) => l['Lead ID']));
+const gIds = (b) => [...new Set(b.rows.map((r) => r.leadId))].join(',');
+const gAll = ctx.B(LG, IG, cabG, null, PG);
+ok(gIds(gAll) === 'PK-701,PK-702,PK-703,PK-704' && gAll.rows.filter((r) => r.gift).map((r) => r.leadId).join(',') === 'PK-701,PK-704', 'basket = olive only, 4 bottles per 1,590 (x4 and x8); 1,390 and mixed orders are not baskets');
+const gNo = ctx.B(LG, IG, cabG, null, PG, undefined, undefined, 'nogift');
+ok(gIds(gNo) === 'PK-702,PK-703' && gNo.giftOut === 2, 'GoSell view: baskets left out and counted: ' + gNo.giftOut);
+const gOnly = ctx.B(LG, IG, cabG, null, PG, undefined, undefined, 'gift');
+ok(gIds(gOnly) === 'PK-701,PK-704' && ctx.F(gOnly.rows).length === 2 && gOnly.giftOut === 0, 'basket view: only baskets, all in the file');
+ok(/data-gsmode="gift"/.test(html) && /data-gsmode="gosell"/.test(html), 'card switch GoSell / กระเช้า');
+ok(html.includes("`HYLME_${gosellMode === 'gift' ? 'Gift1590' : 'GoSell'}_") && /gosellMode === 'gift' \? 'gift' : 'nogift'/.test(html), 'basket file has its own name; the GoSell file never has baskets');
+ctx.isPreorderItem = stubPre; ctx.isSkuApproved = stubOk;
 console.log(bad ? `${bad} FAILED` : 'all passed');
 process.exit(bad ? 1 : 0);
