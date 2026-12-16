@@ -278,6 +278,20 @@ const c2 = {}; vm.createContext(c2);
 vm.runInContext(pk.slice(pk.indexOf('function pkField('), pk.indexOf('function pkInternalNotes(')) + ';this.R = pkRawNum;', c2);
 ok(JSON.stringify(c2.R({ COD: 0 }, 'COD', '__cod')) === '{"__cod":0}' && JSON.stringify(c2.R({}, 'COD', '__cod')) === '{}', 'COD 0 kept, missing column left out');
 
+// ---- cancelled / deleted in Pancake (owner 16 Dec 2026): never in the ship file, even when ticked; listed in the HOLD file ----
+{
+  const ls = [lead('PK-901', 'Facebook, COD', { __cod: 1390, __disc: 0 }), lead('PK-902', 'Facebook, COD', { __cod: 1390, __disc: 0 }), lead('PK-903', 'Facebook, COD', { __cod: 1390, __disc: 0, 'Internal Notes': 'จัดส่ง 21 ธ.ค.' })];
+  const its = ls.map((l) => item(l['Lead ID'], 'HM-OL-01', 4, 347.5)), gone = { 'PK-901': 'missing', 'PK-903': 'cancelled' };
+  ls.forEach((l) => add(l['Lead ID'], 'นาอ้อ'));
+  const b = ctx.B(ls, its, cab, null, P, () => true, null, undefined, (id) => gone[id]);
+  ok([...new Set(ctx.F(b.rows).map((r) => r.leadId))].join() === 'PK-902', 'gone orders are out of the ship file even when ticked');
+  const st = ctx.ST(b), h = ctx.H(b);
+  ok(st.ship === 1 && st.gone.length === 2 && st.later.length === 0 && st.inPeriod === 3, 'counted on their own: ' + JSON.stringify([st.ship, st.gone.length, st.later.length, st.inPeriod]));
+  ok(h.length === 2 && h.every((r) => r.notes.startsWith('⛔ ห้ามส่ง: ')) && /ลบ/.test(h[0].notes) && /ยกเลิก/.test(h[1].notes), 'HOLD file says do not ship + why: ' + h.map((r) => r.notes).join(' | '));
+  const m = ctx.M(b, { from: DAY, to: DAY, gift: false, shipFile: 'a.xlsx', holdFile: 'b.xlsx' });
+  ok(/ยังไม่ส่ง 2 ออเดอร์/.test(m.body) && /ยกเลิก \/ ลบใน Pancake แล้ว: 2 ออเดอร์/.test(m.body), 'mail lists them, total = HOLD file');
+}
+
 // ---- page wiring: workspace in the Operation page (menu "returns") ----
 for (const id of ['gosellCard', 'gosellSub', 'gosellSummary', 'gosellRepFilter', 'gosellSkuFilter', 'gosellPreviewWrap', 'gosellBarText', 'btnExportGoSell', 'gsFrom', 'gsTo', 'gsShowShip', 'gsShowHold', 'gsOpsCopy', 'opsSeg', 'opsShip'])
   ok(html.includes(`id="${id}"`), 'element #' + id);
