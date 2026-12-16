@@ -3767,7 +3767,7 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
 .sm-msg{ font-size:12.5px; color:var(--text-muted); margin:6px 0; min-height:1em; } .sm-msg.sm-bad{ color:var(--negative); font-weight:600; } .sm-msg.sm-ok{ color:var(--positive); font-weight:600; }
 .sm-hist-head{ font-size:12px; font-weight:700; color:var(--text-muted); margin:12px 0 6px; }
 @media (max-width:760px){ .sm-form{ grid-template-columns:1fr 1fr; } .sm-form .sm-wide{ grid-column:span 2; } }
-.gs-head-btns{ display:flex; gap:8px; align-items:center; } #gsOpsCopied{ font-size:12px; color:var(--text-muted); }
+.gs-head-btns{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:flex-end; } #gsOpsCopied{ font-size:12px; color:var(--text-muted); }
 .gs-daybar{ display:flex; gap:6px; align-items:center; margin:2px 0 12px; }
 .gs-daybar input[type=date]{ padding:6px 10px; border-radius:10px; border:1px solid var(--border); background:var(--surface-2); color:var(--text-primary); font-family:var(--font); font-size:13px; }
 .gs-warn{ padding:10px 14px; border-radius:12px; background:rgba(230,80,80,.10); color:var(--negative); font-size:12.5px; font-weight:600; margin-bottom:12px; }
@@ -4132,7 +4132,7 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
       <div class="card" style="margin-bottom:14px;" id="gosellCard">
         <div class="card-head" style="align-items:flex-start;">
           <div><h3 id="gosellTitle">ส่งของผ่าน GoSell</h3><div class="card-sub" id="gosellSub"></div></div>
-          <div class="gs-head-btns"><span id="gsOpsCopied" style="display:none;">คัดลอกแล้ว ✓</span><button class="btn" id="gsOpsCopy">📋 คัดลอกสรุปให้ Operation</button></div>
+          <div class="gs-head-btns"><span id="gsOpsCopied" style="display:none;">คัดลอกแล้ว ✓</span><button class="btn" id="gsOpsSubject" title="วางในช่องหัวข้อเมล">📋 หัวข้อเมล</button><button class="btn" id="gsOpsCopy" title="วางในเนื้อเมลได้เลย แล้วแนบไฟล์">✉ คัดลอกเมลให้ Operation</button></div>
         </div>
         <div class="gs-daybar"><button class="table-toggle" data-gsmode="gosell" id="gsModeGoSell">📦 GoSell</button><button class="table-toggle" data-gsmode="gift" id="gsModeGift">🎁 กระเช้า 1,590 (messenger)</button></div>
         <div class="gs-daybar">วันส่ง ตั้งแต่ <input type="date" id="gsFrom"> ถึง <input type="date" id="gsTo">
@@ -9526,26 +9526,44 @@ function gosellStats(b){
     review: first('review'), nodate: first('nodate'), later: b.later, skipped: b.skipped,
   };
 }
-function gosellOpsText(b, label, title){
-  const s = gosellStats(b);
-  const hold = s.review.length + s.nodate.length + s.later.length;
-  const byDay = {};
-  s.later.forEach(x => { byDay[x.shipDate] = (byDay[x.shipDate] || 0) + 1; });
-  const whyN = {};
-  s.review.forEach(r => { const k = r.why || 'ต้องตรวจ'; whyN[k] = (whyN[k] || 0) + 1; });
-  const lines = [
-    `${title || '📦 GoSell'} — ${label} (${b.scope || Object.values(GOSELL_PRODUCTS).join(', ')})`,
-    `ออเดอร์เข้า ${fmtNum(s.inPeriod)} ออเดอร์`,
-    `✅ ส่ง (อยู่ในไฟล์) ${fmtNum(s.ship)} ออเดอร์ · ${fmtNum(s.shipUnits)} ชิ้น`,
-  ];
-  if(s.carried) lines.push(`   ในนั้นเป็นนัดส่งที่ถึงวัน ${fmtNum(s.carried)} ออเดอร์ (สั่งไว้วันก่อน)`);
-  lines.push(`⛔ On hold ${fmtNum(hold)} ออเดอร์`);
-  if(s.review.length) lines.push(`   ต้องตรวจ ${fmtNum(s.review.length)} — ` + Object.entries(whyN).map(([k, n]) => `${k} ${n}`).join(' · '));
-  if(s.nodate.length) lines.push(`   รอนัดวันส่ง (ยังไม่มีวันที่) ${fmtNum(s.nodate.length)}`);
-  if(s.later.length) lines.push(`   นัดส่งตามวัน ${fmtNum(s.later.length)} — ` + Object.keys(byDay).sort().map(d => `${gosellThShort(d)} ${byDay[d]}`).join(' · '));
-  if(s.skipped.length) lines.push(`⚠ ไม่ใส่ไฟล์ ${fmtNum(s.skipped.length)} ออเดอร์ (ไม่รู้ว่า COD หรือโอน)`);
-  if(b.giftOut) lines.push(`🎁 กระเช้า 1,590 ${fmtNum(b.giftOut)} ออเดอร์ — ส่ง messenger แยกไฟล์ ไม่อยู่ในไฟล์นี้`);
-  return lines.join('\n');
+// เมลสรุปให้ทีม Operation (owner 16 ธ.ค. 69: ส่งทางเมล) — ตัวเลขรวมเท่านั้น ไม่มีชื่อ/เบอร์ลูกค้า
+// o = { from, to, gift, shipFile, holdFile } -> { subject, body }
+const GOSELL_TH_WD_FULL = ['อาทิตย์','จันทร์','อังคาร','พุธ','พฤหัสบดี','ศุกร์','เสาร์'];
+function gosellMail(b, o){
+  const s = gosellStats(b), n = fmtNum, lines = [];
+  const yr = d => Number(d.slice(0, 4)) + 543;
+  const day = o.from === o.to ? `${gosellThShort(o.to)} ${yr(o.to)}`
+    : `${gosellThShort(o.from)}${yr(o.from) !== yr(o.to) ? ' ' + yr(o.from) : ''} – ${gosellThShort(o.to)} ${yr(o.to)}`;
+  const dayFull = o.from === o.to ? `วัน${GOSELL_TH_WD_FULL[new Date(o.to + 'T00:00:00Z').getUTCDay()]}ที่ ${day}` : 'วันที่ ' + day;
+  const what = o.gift ? 'กระเช้า 1,590 (messenger)' : 'GoSell';
+  const count = (rs, key, val) => Object.entries(rs.reduce((a, r) => { const k = key(r); a[k] = (a[k] || 0) + val(r); return a; }, {})).sort((x, y) => y[1] - x[1]);
+  const wait = s.review.length + s.nodate.length + s.later.length + s.skipped.length;
+
+  lines.push('เรียน ทีม Operation', '',
+    s.ship ? `รบกวนจัดส่งออเดอร์ ${what} ของ${dayFull} ตามไฟล์แนบครับ` : `${dayFull} ไม่มีออเดอร์ ${what} ที่ต้องส่งครับ`);
+  if(s.ship){
+    const shipRows = b.rows.filter(r => r.confirmed), cod = shipRows.filter(r => r.first && r.cod > 0).length;
+    lines.push('', `■ ส่งเลย ${n(s.ship)} ออเดอร์ (${n(s.shipUnits)} ชิ้น)`, `ไฟล์แนบ: ${o.shipFile}`);
+    count(shipRows, r => r.product, r => r.qty).forEach(([k, q]) => lines.push(`- ${k}: ${n(q)} ชิ้น`));
+    lines.push(!cod ? 'โอนแล้วทุกออเดอร์ ไม่ต้องเก็บเงินปลายทาง' : `เก็บเงินปลายทาง ${n(cod)} ออเดอร์ รวม ฿${n(s.shipCod)}` + (s.ship > cod ? ` / โอนแล้ว ${n(s.ship - cod)} ออเดอร์` : ''));
+    if(s.carried) lines.push(`รวมออเดอร์ที่สั่งไว้ก่อนและถึงวันนัดส่งแล้ว ${n(s.carried)} ออเดอร์`);
+  }
+  if(wait){
+    lines.push('', `■ ยังไม่ส่ง ${n(wait)} ออเดอร์ (อย่าเพิ่งส่ง)`, `ไฟล์แนบ: ${o.holdFile}${o.gift ? '' : ' — ไว้ดูเท่านั้น อย่านำเข้า GoSell'}`);
+    count(s.review, r => r.why || 'ต้องตรวจ', () => 1).forEach(([k, q]) => lines.push(`- ${k}: ${n(q)} ออเดอร์`));
+    if(s.nodate.length) lines.push(`- รอลูกค้านัดวันส่ง: ${n(s.nodate.length)} ออเดอร์`);
+    if(s.later.length){
+      // นัดส่งยาวข้ามเดือนได้ — บอกรายวันแค่ 7 วันข้างหน้า
+      const end = gosellAddDays(o.to, 7), soon = {};
+      s.later.filter(x => x.shipDate <= end).forEach(x => { soon[x.shipDate] = (soon[x.shipDate] || 0) + 1; });
+      const days = Object.keys(soon).sort();
+      lines.push(`- นัดส่งวันหลัง: ${n(s.later.length)} ออเดอร์` + (days.length ? ` (7 วันข้างหน้า: ${days.map(d => `${gosellThShort(d)} = ${soon[d]}`).join(', ')})` : ''));
+    }
+    if(s.skipped.length) lines.push(`- ไม่รู้ว่า COD หรือโอน รอตรวจ: ${n(s.skipped.length)} ออเดอร์`);
+  }
+  if(b.giftOut) lines.push('', `■ กระเช้า 1,590: ${n(b.giftOut)} ออเดอร์ — ส่งทาง messenger แยกจาก GoSell`);
+  lines.push('', 'หากมีข้อสงสัยแจ้งกลับได้เลยครับ', '', 'ขอบคุณครับ');
+  return { subject: `[HYLME] ส่งของ ${what} ${day} — ส่ง ${n(s.ship)} ออเดอร์${wait ? ` / ยังไม่ส่ง ${n(wait)}` : ''}`, body: lines.join('\n') };
 }
 
 // แถวของไฟล์ (เรียงตาม GOSELL_HEADERS)
@@ -13950,7 +13968,7 @@ function renderMcCard(){
    ช่วงวันส่งของตัวเอง (ไม่ใช้ช่วงวันที่ของแดชบอร์ด) · ติ๊กผู้ดูแล · ติ๊กสินค้า ส่ง/จอง (พรีออเดอร์เริ่มที่จอง) ·
    ออเดอร์ที่มีสินค้าจอง / ลูกค้าสั่งซ้ำ / รอนัดวันส่ง = ไม่ลงไฟล์ (GoSell ไม่อ่านช่องสถานะ) · ย้ายไปส่ง / เอาออก รายออเดอร์ได้
    ติ๊กสินค้า + ติ๊กรายออเดอร์ จำไว้ในเครื่อง (localStorage) — ติ๊กรายออเดอร์ 45 วัน */
-let gosellFrom = '', gosellTo = '', gosellShow = '', gosellMode = 'gosell', GOSELL_OPS_TEXT = '', GOSELL_LAST = null;   // gosellMode: 'gosell' | 'gift' (กระเช้า 1,590 ส่ง messenger · owner 15 ธ.ค. 69)
+let gosellFrom = '', gosellTo = '', gosellShow = '', gosellMode = 'gosell', GOSELL_MAIL = { subject: '', body: '' }, GOSELL_LAST = null;   // gosellMode: 'gosell' | 'gift' (กระเช้า 1,590 ส่ง messenger · owner 15 ธ.ค. 69)
 const GOSELL_CONFIRM_KEY = 'hylme_gosell_confirm_v1', GOSELL_SKU_KEY = 'hylme_gosell_sku_v1';
 let gosellConfirmLoaded = false;
 function gosellLoadConfirm(){
@@ -14051,7 +14069,7 @@ function renderGoSellCard(){
     : `${label} · ${b.scope} · ไม่รวมกระเช้า 1,590 · ออเดอร์ขึ้นตามวันส่งจริง · ไฟล์มีเฉพาะออเดอร์ที่พร้อมส่ง`;
   renderGoSellRepFilter(b.repCounts);
   renderGoSellSkuFilter(b);
-  GOSELL_OPS_TEXT = gosellOpsText(b, label, gift ? '🎁 กระเช้า 1,590 (messenger)' : '');
+  GOSELL_MAIL = gosellMail(b, { from, to, gift, shipFile: gosellFileName(from, to), holdFile: gosellFileName(from, to, true) });
 
   // ---- สรุป ----
   const hold = s.review.length + s.nodate.length + s.later.length;
@@ -14150,10 +14168,10 @@ function gosellWire(){
   document.getElementById('btnExportGoSellHold').addEventListener('click', () => exportGoSell(true));
   document.getElementById('gsFrom').addEventListener('change', e => { if(isDay(e.target.value)){ gosellFrom = e.target.value; if(gosellTo && gosellFrom > gosellTo) gosellTo = gosellFrom; renderGoSellCard(); } });
   document.getElementById('gsTo').addEventListener('change', e => { if(isDay(e.target.value)){ gosellTo = e.target.value; if(gosellFrom && gosellFrom > gosellTo) gosellFrom = gosellTo; renderGoSellCard(); } });
-  document.getElementById('gsOpsCopy').addEventListener('click', () => {
-    const done = () => { const el = document.getElementById('gsOpsCopied'); el.style.display = ''; setTimeout(() => { el.style.display = 'none'; }, 2000); };
-    if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(GOSELL_OPS_TEXT).then(done, () => {});
-  });
+  [['gsOpsSubject', 'subject', 'คัดลอกหัวข้อแล้ว ✓'], ['gsOpsCopy', 'body', 'คัดลอกเนื้อเมลแล้ว ✓']].forEach(([id, part, ok]) => document.getElementById(id).addEventListener('click', () => {
+    const say = t => { const el = document.getElementById('gsOpsCopied'); el.textContent = t; el.style.display = ''; setTimeout(() => { el.style.display = 'none'; }, 2000); };
+    if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(GOSELL_MAIL[part]).then(() => say(ok), () => say('คัดลอกไม่สำเร็จ'));
+  }));
   card.addEventListener('click', e => {
     const t = e.target.closest('button');
     if(!t) return;

@@ -34,7 +34,7 @@ const ctx = {
 vm.createContext(ctx);
 try {
   vm.runInContext((html.slice(d0, d1) + html.slice(i0, i1)).replace(/^const /gm, 'var ')
-    + '\nthis.B = buildGoSellRows; this.A = gosellAddrParts; this.S = gosellSource; this.X = gosellAoa; this.F = gosellFileRows; this.T = gosellOpsText; this.D = gosellNoteShipDate; this.ST = gosellStats; this.H = typeof gosellHoldRows === "function" ? gosellHoldRows : () => [];', ctx);
+    + '\nthis.B = buildGoSellRows; this.A = gosellAddrParts; this.S = gosellSource; this.X = gosellAoa; this.F = gosellFileRows; this.M = gosellMail; this.D = gosellNoteShipDate; this.ST = gosellStats; this.H = typeof gosellHoldRows === "function" ? gosellHoldRows : () => [];', ctx);
 } catch (e) { bad++; console.log('FAIL block does not run:', e.message); }
 if (typeof ctx.B !== 'function') { console.log(`${bad} FAILED`); process.exit(1); }
 
@@ -146,11 +146,18 @@ ok(!b5.rows.some((x) => x.leadId === 'PK-111') && b5.repCounts['ทีมโท�
 const st = ctx.ST(b);
 ok(st.inPeriod === 8 && st.ship === 6 && st.shipUnits === 11 && st.carried === 1, 'stats: in 8 (101,102,103,104,105,106,108,111), ship 6 / 11 units, 1 carried in: ' + JSON.stringify({ i: st.inPeriod, s: st.ship, u: st.shipUnits, c: st.carried }));
 ok(st.review.length === 0 && st.nodate.length === 2 && st.later.length === 2, 'stats: review 0, waiting for date 2, scheduled 2');
-const txt = ctx.T(b, '10 ธ.ค.');
-ok(/ออเดอร์เข้า 8 ออเดอร์/.test(txt) && /✅ ส่ง \(อยู่ในไฟล์\) 6 ออเดอร์ · 11 ชิ้น/.test(txt) && /นัดส่งที่ถึงวัน 1 ออเดอร์/.test(txt), 'summary: in / ship / carried');
-ok(/⛔ On hold 4 ออเดอร์/.test(txt) && /รอนัดวันส่ง \(ยังไม่มีวันที่\) 2/.test(txt) && /นัดส่งตามวัน 2 — 25 ธ\.ค\. 1 · 4 ม\.ค\. 1/.test(txt) && !/ต้องตรวจ/.test(txt), 'summary: On hold split: ' + txt.split('\n').slice(4).join(' | '));
-ok(/ไม่ใส่ไฟล์ 1 ออเดอร์/.test(txt), 'skipped mentioned');
-ok(/ต้องตรวจ 1 — ติ๊กออกเอง 1/.test(ctx.T(b3, 'x')), 'unticked shows as ต้องตรวจ in the summary');
+// summary = an e-mail to the operations team (owner 16 Dec 2026): subject + body, totals only
+const MF = { from: DAY, to: DAY, shipFile: 'SHIP.xlsx', holdFile: 'HOLD.xlsx' };
+const mail = ctx.M(b, MF), txt = mail.body;
+ok(mail.subject === '[HYLME] ส่งของ GoSell 10 ธ.ค. 2569 — ส่ง 6 ออเดอร์ / ยังไม่ส่ง 5', 'mail subject: ' + mail.subject);
+ok(txt.startsWith('เรียน ทีม Operation\n\nรบกวนจัดส่งออเดอร์ GoSell ของวันพฤหัสบดีที่ 10 ธ.ค. 2569') && txt.endsWith('ขอบคุณครับ'), 'greeting, weekday, sign-off');
+ok(/■ ส่งเลย 6 ออเดอร์ \(11 ชิ้น\)\nไฟล์แนบ: SHIP\.xlsx/.test(txt) && /ถึงวันนัดส่งแล้ว 1 ออเดอร์/.test(txt) && /Hylme Organic Extra Virgin Olive Oil: 9 ชิ้น/.test(txt), 'ship part: orders, units per product, file name');
+ok(/■ ยังไม่ส่ง 5 ออเดอร์[^\n]*\nไฟล์แนบ: HOLD\.xlsx — ไว้ดูเท่านั้น อย่านำเข้า GoSell/.test(txt) && /รอลูกค้านัดวันส่ง: 2 /.test(txt) && /นัดส่งวันหลัง: 2 ออเดอร์(\n|$)/.test(txt) && /ไม่รู้ว่า COD หรือโอน รอตรวจ: 1/.test(txt), 'hold part: ' + txt.split('■')[2]);
+ok(!/สมชาย|081111/.test(txt), 'no customer name or phone in the mail');
+ok(/- ติ๊กออกเอง: 1 ออเดอร์/.test(ctx.M(b3, MF).body), 'unticked order listed with its reason');
+ok(/นัดส่งวันหลัง: 2 ออเดอร์ \(7 วันข้างหน้า: 25 ธ\.ค\. = 1\)/.test(ctx.M(b, { ...MF, to: '2026-12-20' }).body), 'dates only for the next 7 days');
+const mE = ctx.M({ ...b, rows: [], later: [], skipped: [] }, { ...MF, gift: true });
+ok(/ไม่มีออเดอร์ กระเช้า 1,590 \(messenger\) ที่ต้องส่ง/.test(mE.body) && !/ไฟล์แนบ/.test(mE.body), 'nothing to ship: says so, no file named');
 
 // ---- file layout ----
 const aoa = ctx.X(file);
@@ -201,7 +208,7 @@ ok(b11.flagged.some((f) => f.leadId === 'PK-505' && /ไม่มีรหัส
   const A1 = ctx.X(ctx.F(r11('PK-502')));
   ok(A1.length === 1 && A1[0][H.indexOf('รหัสคำสั่งซื้อ')] === r11('PK-502')[0].orderNo, 'one-product order unchanged'); }
 ok(b11.scope === 'ทุกสินค้า' && b.scope === 'ทุกสินค้า', 'scope label: ทุกสินค้า: ' + b11.scope);
-ok(/^📦 GoSell — 11 ธ\.ค\. \(ทุกสินค้า\)/.test(ctx.T(b11, '11 ธ.ค.')), 'summary header says ทุกสินค้า');
+ok(b11.scope === 'ทุกสินค้า', 'scope says ทุกสินค้า');
 ok(b11.rows.filter((x) => x.first).every((x) => { const o = b11.rows.filter((y) => y.leadId === x.leadId); return o.reduce((a, y) => a + y.unit * y.qty, 0) - x.disc + x.ship === x.cod; }), 'GoSell total = COD for whole orders');
 const b10 = ctx.B([lead('PK-506', 'Facebook, COD', { __cod: 1440, __disc: 0 })], [item('PK-506', 'HM-OL-01', 2, 450), item('PK-506', 'HM-GC-01', 1, 490)], cab11(['PK-506']), null, P);
 ok(b10.rows.length === 0, 'days before the start: already shipped (MC / GoSell) -> not in the card');
@@ -288,7 +295,7 @@ ok(/data-gsoff=/.test(html) && /data-gsmove=/.test(html) && /gosellSetConfirm\(/
 ok(/localStorage\.setItem\(GOSELL_CONFIRM_KEY/.test(html), 'ticks remembered on this device');
 ok(/HylmeVault\.isLocked\(\)/.test(html.slice(html.indexOf('function exportGoSell(')).slice(0, 400)), 'staff login (masked data) cannot download the file');
 ok(/gosellExcludedReps\.has\(r\)/.test(html), 'own rep filter');
-ok(/writeText\(GOSELL_OPS_TEXT\)/.test(html), 'copy button for the operations summary');
+ok(/writeText\(GOSELL_MAIL\[part\]\)/.test(html) && html.includes('id="gsOpsSubject"'), 'copy buttons for the mail subject and body');
 ok(!/_Olive\.xlsx/.test(html) && /gosellSub'\)\.textContent = gift \?[\s\S]{0,200}: `\$\{label\} · \$\{b\.scope\}/.test(html), 'card label = range + scope (no fixed "Olive")');
 // ---- MC-style card (owner 15 Dec 2026): own date range, product ticks ship / hold, remembered on this device ----
 ok(/\{ has: d => d >= from && d <= to, first: from, last: to \}/.test(html), 'card reads a date range (from..to), not one day');
