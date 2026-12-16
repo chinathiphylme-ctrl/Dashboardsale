@@ -110,6 +110,21 @@ ok(G.call(null) && r5.pageRows.every((x) => x.inq === null), 'no inquiries colum
   ok(/มีเฉพาะเพจ Facebook/.test(sub.textContent) && el.innerHTML === '', 'non-Facebook channel: no table, says why');
   tctx.state = { person: '', channel: '' }; tctx.run({ dates: ['2026-11-10'] });
   ok(/฿999/.test(el.innerHTML), 'no page picked: brand-level table as before');
+  // page buttons on the table itself (owner 16 Dec 2026): only this table changes, sales come from that page only
+  const seg = { innerHTML: '', style: {} }, get0 = tctx.document.getElementById;
+  tctx.document.getElementById = (id) => (id === 'prodAdsPages' ? seg : get0(id));
+  tctx.DATA = { days: [{ date: '2026-11-10', adSkuStats: { 'HM-GB-01': { revenue: 1000, orders: 2 } },
+    adSkuStatsByPage: { 'Facebook Hylme': { 'HM-GB-01': { revenue: 700, orders: 1 } }, 'Facebook Hylme ครบจบเรื่องไขมัน': { 'HM-GB-01': { revenue: 300, orders: 1 } } } }] };
+  tctx.run({ dates: ['2026-11-10'] });
+  ok(/฿1000\.00/.test(el.innerHTML) && ['', 'Hylme', 'ไขมัน', 'นอน', 'ผิว'].every((k) => seg.innerHTML.includes(`data-prodpage="${k}"`)), 'ทุกเพจ + one button per page');
+  vm.runInContext("prodAdsPage = 'Hylme'", tctx); tctx.run({ dates: ['2026-11-10'] });
+  ok(/฿700\.00/.test(el.innerHTML) && /฿882\.15/.test(el.innerHTML) && !/฿1000\.00|฿999/.test(el.innerHTML), 'Hylme picked on the table: its own sales and its own ad cost');
+  ok(/data-prodpage="Hylme" class="active"/.test(seg.innerHTML) && /^เพจ Facebook Hylme •/.test(sub.textContent), 'button marked, page named in the note');
+  vm.runInContext("prodAdsPage = 'ไขมัน'", tctx); tctx.run({ dates: ['2026-11-10'] });
+  ok(/฿300\.00/.test(el.innerHTML) && !/฿700\.00/.test(el.innerHTML), 'ไขมัน picked: the other page is not mixed in');
+  tctx.state = { person: '', channel: 'Facebook Hylme' }; tctx.run({ dates: ['2026-11-10'] });
+  ok(/^เพจ Facebook Hylme •/.test(sub.textContent) && seg.style.display === 'none', 'page filter at the top wins over the table buttons (buttons hidden)');
+  ok(/adSkuStats, adSkuStatsByPage, reps:/.test(html) && html.includes('id="prodAdsPages"'), 'per-page product sales on every day + button row on the page');
 }
 console.log(bad ? `${bad} FAILED` : 'all passed');
 process.exit(bad ? 1 : 0);

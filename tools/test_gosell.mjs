@@ -34,7 +34,7 @@ const ctx = {
 vm.createContext(ctx);
 try {
   vm.runInContext((html.slice(d0, d1) + html.slice(i0, i1)).replace(/^const /gm, 'var ')
-    + '\nthis.B = buildGoSellRows; this.A = gosellAddrParts; this.S = gosellSource; this.X = gosellAoa; this.F = gosellFileRows; this.T = gosellOpsText; this.D = gosellNoteShipDate; this.ST = gosellStats;', ctx);
+    + '\nthis.B = buildGoSellRows; this.A = gosellAddrParts; this.S = gosellSource; this.X = gosellAoa; this.F = gosellFileRows; this.T = gosellOpsText; this.D = gosellNoteShipDate; this.ST = gosellStats; this.H = typeof gosellHoldRows === "function" ? gosellHoldRows : () => [];', ctx);
 } catch (e) { bad++; console.log('FAIL block does not run:', e.message); }
 if (typeof ctx.B !== 'function') { console.log(`${bad} FAILED`); process.exit(1); }
 
@@ -317,7 +317,23 @@ ok(gIds(gNo) === 'PK-702,PK-703' && gNo.giftOut === 2, 'GoSell view: baskets lef
 const gOnly = ctx.B(LG, IG, cabG, null, PG, undefined, undefined, 'gift');
 ok(gIds(gOnly) === 'PK-701,PK-704' && ctx.F(gOnly.rows).length === 2 && gOnly.giftOut === 0, 'basket view: only baskets, all in the file');
 ok(/data-gsmode="gift"/.test(html) && /data-gsmode="gosell"/.test(html), 'card switch GoSell / กระเช้า');
-ok(html.includes("`HYLME_${gosellMode === 'gift' ? 'Gift1590' : 'GoSell'}_") && /gosellMode === 'gift' \? 'gift' : 'nogift'/.test(html), 'basket file has its own name; the GoSell file never has baskets');
+ok(html.includes("`HYLME_${gosellMode === 'gift' ? 'Gift1590' : 'GoSell'}${hold ? '_HOLD' : ''}_") && /gosellMode === 'gift' \? 'gift' : 'nogift'/.test(html), 'basket file has its own name; the GoSell file never has baskets');
 ctx.isPreorderItem = stubPre; ctx.isSkuApproved = stubOk;
+// ---- second file: orders that do not ship yet (owner 16 Dec 2026) — ship file + hold file = every order once ----
+vm.runInContext("GOSELL_ALL_FROM = '2026-12-01'", ctx);
+const bh = ctx.B(leads, products, cab, null, P, (id) => (id === 'PK-102' ? false : undefined));
+const hf = ctx.H(bh), sf = ctx.F(bh.rows), hs = ctx.ST(bh);
+const hrow = (id) => hf.find((x) => x.leadId === id) || { notes: '' };
+ok(ids(hf) === 'PK-102,PK-111,PK-112,PK-105,PK-114,PK-106', 'hold file: held, waiting for a date, scheduled later (by ship day), payment unknown: ' + ids(hf));
+ok(sf.length > 0 && !sf.some((x) => hf.some((y) => y.leadId === x.leadId)), 'no order is in both files');
+ok(new Set(hf.map((x) => x.leadId)).size === hs.review.length + hs.nodate.length + hs.later.length + hs.skipped.length, 'hold file = every order the card counts as not shipping');
+ok(hrow('PK-102').notes.startsWith('⛔ ยังไม่ส่ง: ติ๊กออกเอง') && hrow('PK-111').notes.startsWith('⛔ ยังไม่ส่ง: รอนัดวันส่ง') && hrow('PK-105').notes.startsWith('⛔ ยังไม่ส่ง: นัดส่ง 25 ธ.ค.'), 'reason comes first in the internal note: ' + hrow('PK-105').notes);
+ok(hrow('PK-105').shipNote === 'จัดส่งวันที่ 25/12/2569' && hrow('PK-105').cod === 500 && hrow('PK-105').phone === '0811111111', 'scheduled order: ship date, COD and phone filled in');
+ok(hrow('PK-106').cod === '' && /ไม่รู้ว่า COD หรือโอน/.test(hrow('PK-106').notes), 'payment unknown: COD left blank, not 0');
+ok(hf.every((x) => x.status === 'ใหม่') && [...new Set(hf.map((x) => x.seq))].join() === hf.filter((x) => x.first).map((_, i) => i + 1).join(), 'status ใหม่, numbered 1..N');
+ok(ctx.X(hf).every((x) => x.length === ctx.X(sf)[0].length), 'same 33 columns as the ship file');
+ok(bh.rows.every((x) => !['PK-105', 'PK-114', 'PK-106'].includes(x.leadId)), 'the card rows (tiles, product ticks) are unchanged');
+ok(html.includes('id="btnExportGoSellHold"') && /HylmeVault\.isLocked\(\)/.test(html.slice(html.indexOf('function exportGoSell(')).slice(0, 400)) && /exportGoSell\(true\)/.test(html), 'second download button, same staff lock');
+ok(/hold \? '_HOLD' : ''/.test(html), 'hold file has HOLD in its name');
 console.log(bad ? `${bad} FAILED` : 'all passed');
 process.exit(bad ? 1 : 0);
