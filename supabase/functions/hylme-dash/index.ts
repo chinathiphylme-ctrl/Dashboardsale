@@ -273,6 +273,30 @@ async function route(req: Request) {
       RETURNING id::text AS id, d::text AS d, product, qty::text AS qty, reason, note, by_name, created_at::text AS created_at`, [d, product, qty, reason, note, by]);
     return json({ ok: true, move: { id: Number(row.id), d: row.d, p: row.product, q: Number(row.qty), reason: row.reason, note: row.note, by: row.by_name, at: row.created_at } });
   }
+  // แคมเปญ & ราคา (16 ธ.ค. 69): ทุกการบันทึก = แถวใหม่ (แถวเก่าเก็บเป็นประวัติ) · ส่วน admin ไม่ส่งให้รหัสพนักงาน
+  if (method === 'GET' && path === '/campaign') {
+    const a = await authorize(req, 'campaign', vault, ['admin', 'viewer']); if (a.error) return a.error;
+    const adm = a.role === 'admin';
+    const [row] = await sql(`SELECT id::text AS id, staff::text AS staff, ${adm ? 'admin::text' : 'NULL::text'} AS admin, by_name, created_at::text AS created_at
+      FROM hylme_dash.campaign_docs ORDER BY id DESC LIMIT 1`);
+    if (!row) return json({ ok: true, id: 0, edit: adm });
+    return json({ ok: true, id: Number(row.id), edit: adm, by: row.by_name, at: row.created_at, staff: JSON.parse(row.staff), ...(adm ? { admin: JSON.parse(row.admin) } : {}) });
+  }
+  if (method === 'POST' && path === '/campaign') {
+    const a = await authorize(req, 'campaign-set', vault); if (a.error) return a.error;
+    const b = await readJson(req);
+    const isObj = (v: unknown) => !!v && typeof v === 'object' && !Array.isArray(v);
+    if (!isObj(b.staff) || !isObj(b.admin)) return fail(400, 'ข้อมูลแคมเปญไม่ครบ');
+    const by = typeof b.by === 'string' ? b.by.trim().slice(0, 60) : '';
+    const staff = JSON.stringify(b.staff), admin = JSON.stringify(b.admin);
+    if (staff.length + admin.length > 200000) return fail(413, 'ข้อมูลแคมเปญใหญ่เกินไป');
+    // base = ชุดที่เปิดแก้ — ถ้ามีคนอื่นบันทึกไปก่อน ไม่เขียนทับ
+    const [row] = await sql(`INSERT INTO hylme_dash.campaign_docs (staff, admin, by_name)
+      SELECT $1::text::jsonb, $2::text::jsonb, $3 WHERE COALESCE((SELECT max(id) FROM hylme_dash.campaign_docs), 0) = $4::text::bigint
+      RETURNING id::text AS id, created_at::text AS created_at`, [staff, admin, by, String(Number.isInteger(b.base) ? b.base : -1)]);
+    if (!row) return fail(409, 'มีคนบันทึกชุดใหม่ไปก่อนแล้ว คัดลอกที่แก้ไว้ แล้วโหลดหน้านี้ใหม่');
+    return json({ ok: true, id: Number(row.id), at: row.created_at });
+  }
   if (method === 'POST' && path === '/viewer') {
     const a = await authorize(req, 'viewer-set', vault); if (a.error) return a.error;
     const b = await readJson(req);

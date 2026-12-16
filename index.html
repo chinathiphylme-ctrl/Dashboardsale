@@ -1084,6 +1084,11 @@
       add:d => api('/stock-moves', Object.assign({method:'POST', body:Object.assign({action:'add'}, d)}, V.key ? {key:V.key} : {session:true})),
       del:(id, by) => api('/stock-moves', Object.assign({method:'POST', body:{action:'delete', id:id, by:by}}, V.key ? {key:V.key} : {session:true})),
     },
+    // แคมเปญ & ราคา (16 ธ.ค. 69) — ทุกคนที่ login อ่านได้ ผู้ดูแลแก้ได้ (ตาราง campaign_docs)
+    campaign:{
+      load:() => api('/campaign', V.key ? {key:V.key} : {session:true}),
+      save:d => api('/campaign', Object.assign({method:'POST', body:d}, V.key ? {key:V.key} : {session:true})),
+    },
     isAdmin:() => !!V.key,
     // ใช้โดย tools/build.mjs และชุดทดสอบ
     _build:{deriveKey:deriveKey, encryptJSON:encryptJSON, decryptEnv:decryptEnv, maskData:maskData, makeMasker:makeMasker,
@@ -3757,6 +3762,49 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
   .app-page-tabs{ grid-template-columns:repeat(3,minmax(0,1fr)) !important; }
 }
 
+/* ---- แคมเปญ & ราคา (16 ธ.ค. 69) ---- */
+#campaignPage{ display:none; }
+body.page-campaign #campaignPage{ display:block; }
+body.page-campaign #dashboard, body.page-campaign #backendToggle, body.page-campaign #backendBody{ display:none !important; }
+body.page-campaign #teamSide > .side-cap:first-child, body.page-campaign #sideModeSeg, body.page-campaign #teamSide .side-nav,
+body.page-campaign #sideOpenCal, body.page-campaign #teamSide .side-picklist{ display:none !important; }
+.cg-top{ display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap; }
+.cg-top h2{ font-size:20px; margin:0; } .cg-sub{ font-size:12.5px; color:var(--text-secondary); margin-top:2px; }
+.cg-bar{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.cg-by, .cg-in input, .cg-in select, .cg-tbl input{ font:inherit; font-size:13px; padding:7px 10px; border-radius:10px; border:1px solid var(--border); background:var(--surface-1); color:var(--text-primary); min-width:0; }
+.cg-msg{ font-size:13px; font-weight:600; color:var(--text-secondary); margin:6px 0; min-height:1em; }
+.cg-warn{ border:1px solid color-mix(in srgb, var(--critical) 35%, transparent); background:color-mix(in srgb, var(--critical) 8%, transparent); border-radius:14px; padding:12px 16px; font-size:13.5px; margin-bottom:14px; }
+.cg-warn .cg-ul{ margin:4px 0 0; }
+.cg-seg{ margin-bottom:14px; flex-wrap:wrap; max-width:100%; }
+.cg-card{ margin-bottom:14px; }
+.cg-ul{ margin:10px 0 0; padding-left:18px; font-size:13px; line-height:1.65; color:var(--text-secondary); } .cg-warn .cg-ul{ color:var(--text-primary); }
+.cg-tbl{ font-size:13.5px; } .cg-tbl td{ padding:9px 8px; line-height:1.5; } .cg-tbl th .sk-tag{ margin-left:4px; } .cg-tbl .sk-tag{ white-space:nowrap; }
+.cg-ok{ background:color-mix(in srgb, var(--good) 16%, transparent) !important; color:var(--good) !important; }
+.cg-on{ font-weight:700; } .cg-off{ color:var(--text-muted); }
+.cg-when{ display:inline-block; font-size:12px; color:var(--text-muted); margin-left:4px; white-space:nowrap; }
+.cg-past td{ opacity:.5; } .cg-next td{ background:color-mix(in srgb, var(--good) 10%, transparent); }
+.cg-total{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-bottom:14px; }
+.cg-total > div{ background:var(--surface-2); border:1px solid var(--border); border-radius:14px; padding:12px 14px; font-size:13px; }
+.cg-total b{ font-size:22px; font-variant-numeric:tabular-nums; } .cg-total span{ display:block; font-size:12px; color:var(--text-secondary); margin-top:2px; }
+.cg-camps{ display:grid; grid-template-columns:repeat(auto-fill,minmax(290px,1fr)); gap:12px; }
+.cg-camp{ border:1px solid var(--border); border-radius:14px; padding:14px; background:var(--surface-1); min-width:0; }
+.cg-camp-h{ display:flex; justify-content:space-between; gap:8px; font-size:14.5px; margin-bottom:6px; }
+.cg-num{ font-size:13px; color:var(--text-secondary); } .cg-num b{ font-size:22px; color:var(--text-primary); font-variant-numeric:tabular-nums; } .cg-num span{ float:right; margin-top:8px; font-weight:700; }
+.cg-prog{ position:relative; height:8px; border-radius:99px; background:var(--border); margin:5px 0 8px; } .cg-prog i{ display:block; height:100%; border-radius:99px; background:var(--critical); } .cg-prog.cg-good i{ background:var(--good); }
+.cg-prog u{ position:absolute; top:-3px; width:2px; height:14px; background:var(--text-primary); }
+.cg-res{ font-size:12.5px; color:var(--text-secondary); line-height:1.6; }
+.cg-camp dl{ margin:10px 0 0; padding-top:10px; border-top:1px solid var(--border); font-size:13.5px; line-height:1.5; } .cg-camp dt{ font-size:11.5px; font-weight:600; color:var(--text-muted); } .cg-camp dd{ margin:0 0 7px; }
+.cg-ed{ display:inline-block; min-width:60px; min-height:1.4em; padding:1px 6px; border-radius:6px; background:color-mix(in srgb, var(--warning) 16%, transparent); outline:1px dashed color-mix(in srgb, var(--warning) 60%, transparent); }
+.cg-ed:focus{ outline:2px solid var(--warning); }
+.cg-cfg{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; } .cg-in{ display:flex; flex-direction:column; gap:3px; font-size:11.5px; font-weight:600; color:var(--text-secondary); max-width:240px; }
+.cg-add{ margin-top:10px; }
+@media (max-width:720px){
+  .cg-total{ grid-template-columns:1fr 1fr; }
+  .cg-seg{ display:flex; } .cg-seg button{ flex:1 1 40%; padding:8px; }
+  .cg-tbl thead{ display:none; } .cg-tbl, .cg-tbl tbody, .cg-tbl tr, .cg-tbl td{ display:block; } .cg-tbl tr{ padding:9px 0; border-bottom:1px solid var(--border); }
+  .cg-tbl td{ border:0; padding:2px 4px; } .cg-tbl td:not(:first-child)::before{ content:attr(data-l); display:block; font-size:11.5px; color:var(--text-muted); }
+}
+
 /* ---- Operation: ส่งของ GoSell (10 ธ.ค. 69) ---- */
 .ops-seg{ margin-bottom:14px; }
 .ops-stock{ display:flex; flex-direction:column; gap:14px; } .ops-stock > .st-card{ flex:1; }
@@ -3837,6 +3885,10 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
       <button type="button" data-page="returns" title="ส่งของ GoSell • ตีคืน MC">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"></path><path d="M9 12H15M9 12l2.5-2.5M9 12l2.5 2.5"></path></svg>
         Operation
+      </button>
+      <button type="button" data-page="campaign" title="โปร ราคา เงื่อนไข และเป้าแคมเปญ">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10v4h4l9 5V5l-9 5zM20 10v4"></path></svg>
+        แคมเปญ &amp; ราคา
       </button>
     </nav>
 
@@ -4146,6 +4198,9 @@ body.page-compare #sideOpenCal, body.page-compare #teamSide .side-picklist{ disp
     </div>
     <div id="rtBody"><div class="card cp-empty">กำลังโหลดข้อมูล…</div></div>
   </div>
+
+  <!-- ==================== หน้าแคมเปญ & ราคา (เนื้อหามาจาก database หลัง login) ==================== -->
+  <div id="campaignPage"></div>
 
   <!-- ==================== BACKEND / DATA MANAGEMENT (moved to bottom for presentation) ==================== -->
   <button class="backend-toggle" id="backendToggle">
@@ -15515,6 +15570,7 @@ function renderAll(){
   if(appPage === 'customers') renderCustomerPage();
   if(appPage === 'compare') renderComparePage();
   if(appPage === 'returns') renderReturnsPage();
+  if(appPage === 'campaign' && !cgDraft) renderCampaignPage();   // กำลังแก้ไขอยู่ = ไม่วาดทับที่พิมพ์ค้าง
 }
 /* การ์ดในแผง "จัดการข้อมูล (หลังบ้าน)" — ส่วนใหญ่ไม่มีใครเปิดดู จึงไม่วาดทุกครั้งที่เปลี่ยนวัน/ทีม
    ถ้าแผงปิดอยู่จะตั้งธงไว้ แล้ววาดทีเดียวตอนกดเปิดแผง (ดู setupBackendPanel) */
@@ -17001,7 +17057,7 @@ function cxlRestoreForm(row, draft){
      - ออเดอร์ของ "ช่วงที่เลือก" อ่านจาก DATA.allLeads  -> เดินตามตัวกรองทีม/ผู้ดูแล/Focus สินค้า
      - ประวัติการซื้อของลูกค้าแต่ละคนอ่านจาก DATA.historyLeads -> ทุกทีม ทุกวันในข้อมูล (รวมเดือนของปีก่อน)
    หน้านี้แสดงเฉพาะเดือนของปีล่าสุด (DATA.displayFrom) แต่ข้อมูลปีก่อนยังใช้ตัดสินว่าใครเป็นลูกค้าเก่า/ใหม่ */
-const APP_PAGES = ['sales', 'customers', 'compare', 'returns'];
+const APP_PAGES = ['sales', 'customers', 'compare', 'returns', 'campaign'];
 const pageFromHash = () => { const h = location.hash.slice(1); return APP_PAGES.includes(h) ? h : 'sales'; };
 let appPage = pageFromHash();
 let cpScope = 'year';           // 'year' = ทั้งปี หรือ 'YYYY-MM' = รายเดือน
@@ -17014,6 +17070,7 @@ function setAppPage(p){
   if(appPage === 'customers') renderCustomerPage();
   if(appPage === 'compare') renderComparePage();
   if(appPage === 'returns') renderReturnsPage();
+  if(appPage === 'campaign'){ cgLoad(); renderCampaignPage(); }
   if(typeof hideTip === 'function') hideTip();
   window.scrollTo({ top:0 });
 }
@@ -17022,6 +17079,7 @@ function applyAppPage(){
   document.body.classList.toggle('page-customers', on);
   document.body.classList.toggle('page-compare', appPage === 'compare');
   document.body.classList.toggle('page-returns', appPage === 'returns');
+  document.body.classList.toggle('page-campaign', appPage === 'campaign');
   document.querySelectorAll('#pageTabs button[data-page]').forEach(b => {
     const a = b.dataset.page === appPage;
     b.classList.toggle('active', a);
@@ -17033,6 +17091,11 @@ function applyAppPage(){
   if(appPage === 'returns'){
     if(h1) h1.textContent = 'Operation';
     if(sub) sub.textContent = 'ส่งของ GoSell รายวัน • ตีคืน MC — ที่ทำงานของทีม Operation';
+    return;
+  }
+  if(appPage === 'campaign'){
+    if(h1) h1.textContent = 'Campaign';
+    if(sub) sub.textContent = 'โปร ราคา เงื่อนไข และเป้าแคมเปญ — ให้ทั้งทีมตอบลูกค้าตรงกัน';
     return;
   }
   if(sub) sub.textContent = on ? 'ภาพรวมฐานลูกค้า ลูกค้าใหม่ ลูกค้าเก่า และการกลับมาซื้อซ้ำ' : cmp ? 'เทียบยอดขายระหว่าง 2 ช่วงเวลา แบบเลือกวันได้อิสระ' : 'ภาพรวมยอดขาย โปรโมชัน และทีมขาย';
@@ -18280,6 +18343,210 @@ function renderReturnsTable(scoped){
     if(e.target.id === 'rtFile'){ rtUpload(e.target.files[0]); e.target.value = ''; }
   });
 })();
+
+/* CAMPAIGN START */
+// ==================== หน้า "แคมเปญ & ราคา" (owner 16 ธ.ค. 69: "ให้คนในทีมดู รู้ว่ามีอะไรอยู่บ้าง เงื่อนไขยังไง ทุกคนสื่อสารตรงกัน") ====================
+/* repo นี้ public: ห้ามเขียนราคา เป้า งบ หรือสมมติฐานลงในไฟล์นี้ — เนื้อหาทั้งหมดมาจาก GET /campaign หลัง login (ตาราง hylme_dash.campaign_docs)
+   doc.staff = ทุกคนที่ login เห็น · doc.admin = งบ / เรื่องรอตัดสินใจ — เซิร์ฟเวอร์ไม่ส่งมาให้รหัสพนักงานเลย
+   เซตที่ขายได้นับสดจากออเดอร์ในหน้านี้ กติกาเดียวกับตารางเป้าใน CRM (promoMatch): บิลที่มีสินค้านั้นอย่างเดียว จำนวนเต็มเซต ยอดตรงราคาแคมเปญ */
+let CG = { state:'', id:0, at:'', by:'', edit:false, staff:null, admin:null };
+let cgTab = 'price', cgDraft = null, cgDirty = false, cgAt = 0, cgMsg = '';
+const CG_BLANK = {
+  'staff.warn':'', 'staff.webNotes':'', 'staff.campNotes':'', 'staff.rules':'', 'admin.notes':'',
+  'staff.web':{ p:'', now:'', next:'' }, 'staff.line':{ p:'', price:'', cond:'', st:'ขายได้' },
+  'staff.camps':{ name:'', who:'', believe:'', need:'', base:0, prod:'', qty:4, price:0, from:'', to:'', ch:'', goal:0 },
+  'staff.others':{ name:'', believe:'', st:'' }, 'staff.cal':{ d:'', what:'', ready:'' }, 'staff.teams':{ t:'', todo:'', num:'' },
+  'admin.decide':{ q:'', a:'', by:'', st:'รอตัดสิน' },
+};
+const CG_CH = { '':'ทุกช่องทาง', fb:'Facebook', crm:'CRM (LINE + เว็บ)', tele:'Telesales' };
+function cgChannel(label){ const s = String(label || ''); return /telesale|โทร|phone|call/i.test(s) ? 'tele' : /CRM|LINE|เว็บ|website/i.test(s) ? 'crm' : 'fb'; }
+const cgDays = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5);
+/* bills = [{d:'YYYY-MM-DD', total, ch:'fb|crm|tele', items:[[ชื่อสั้น, จำนวน]]}] (หักยกเลิก/ตีคืนแล้ว)
+   เฉลี่ยและคาดสิ้นแคมเปญใช้เฉพาะวันที่จบแล้ว (ถึงเมื่อวาน) — วันนี้ยังขายไม่จบ ถ้ารวมจะฉุดค่าเฉลี่ย */
+function campaignCount(camps, bills, today){
+  return (camps || []).map(c => {
+    const qty = +c.qty || 0, price = +c.price || 0, goal = +c.goal || 0;
+    const r = { ok: !!(c.prod && qty > 0 && price > 0 && /^\d{4}-\d\d-\d\d$/.test(c.from || '') && /^\d{4}-\d\d-\d\d$/.test(c.to || '') && c.from <= c.to), goal, done:0, today:0, mixed:0 };
+    if(!r.ok) return r;
+    (bills || []).forEach(b => {
+      if(b.d < c.from || b.d > c.to || b.d > today || (c.ch && b.ch !== c.ch)) return;
+      const q = b.items.reduce((a, x) => a + (x[0] === c.prod ? +x[1] || 0 : 0), 0);
+      if(!q) return;
+      const only = b.items.every(x => x[0] === c.prod);
+      if(!only){ if(b.items.reduce((a, x) => a + (+x[1] || 0), 0) === qty && Math.abs(b.total - price) < 0.5) r.mixed++; return; }
+      if(q % qty || Math.abs(b.total - price * q / qty) >= 0.5) return;
+      r.done += q / qty; if(b.d === today) r.today += q / qty;
+    });
+    const total = cgDays(c.from, c.to) + 1;
+    r.past = Math.min(total, Math.max(0, cgDays(c.from, today)));   // วันที่จบแล้ว
+    r.left = total - r.past;                                         // วันที่เหลือ รวมวันนี้
+    r.prev = r.done - r.today;
+    r.perDay = r.past ? r.prev / r.past : null;
+    r.needRaw = r.left && goal ? Math.max(0, goal - r.prev) / r.left : 0;   // ยอดรวมทุกแคมเปญปัดเศษทีเดียว
+    r.needDay = Math.ceil(r.needRaw);
+    r.forecast = !r.left ? r.done : r.past ? Math.max(r.done, Math.round(r.prev + r.perDay * r.left)) : null;
+    r.pct = goal ? r.done / goal * 100 : null;
+    r.basePct = +c.base > 0 ? r.done / +c.base * 100 : null;
+    return r;
+  });
+}
+function cgBills(){
+  if(typeof DATA === 'undefined' || !DATA || !DATA.historyLeads) return null;
+  const doc = cgDraft || CG, from = ((doc.staff && doc.staff.camps) || []).map(c => c.from).filter(Boolean).sort()[0];
+  if(!from) return [];
+  const by = new Map();
+  DATA.historyLeads.forEach(l => { if(l.__date >= from) by.set(l['Lead ID'], { d:l.__date, total:orderGross(l), ch:cgChannel(channelLabel(l)), items:[] }); });
+  (DATA.historyProducts || []).forEach(p => { const b = by.get(p['Lead ID']); if(b) b.items.push([p.__short, +p['Quantity'] || 0]); });
+  return Array.from(by.values());
+}
+function cgLoad(force){
+  if(!window.HylmeVault || !HylmeVault.apiMode || !HylmeVault.apiMode() || !HylmeVault.campaign) return;
+  if(CG.state === 'loading' || cgDraft || (!force && CG.state === 'ok' && Date.now() - cgAt < 5 * 60e3)) return;
+  if(CG.state !== 'ok') CG.state = 'loading';
+  cgAt = Date.now();
+  HylmeVault.campaign.load()
+    .then(j => { CG = { state:'ok', id:j.id || 0, at:j.at || '', by:j.by || '', edit:!!j.edit, staff:j.staff || null, admin:j.admin || null }; })
+    .catch(e => { if(CG.state !== 'ok') CG.state = 'err:' + e.message; })
+    .finally(() => { if(appPage === 'campaign' && !cgDraft) renderCampaignPage(); });
+}
+function cgPath(path, val){
+  const ks = path.split('.'); let o = cgDraft;
+  for(let i = 0; i < ks.length - 1; i++) o = o[ks[i]];
+  if(arguments.length > 1) o[ks[ks.length - 1]] = val;
+  return o[ks[ks.length - 1]];
+}
+function renderCampaignPage(){
+  const el = document.getElementById('campaignPage');
+  if(!el) return;
+  const E = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  if(!window.HylmeVault || !HylmeVault.apiMode || !HylmeVault.apiMode()){ el.innerHTML = '<div class="card">หน้านี้ดูได้เฉพาะเว็บที่ต่อ database</div>'; return; }
+  if(!CG.state){ cgLoad(); }
+  if(CG.state === 'loading'){ el.innerHTML = '<div class="card">กำลังโหลด…</div>'; return; }
+  if(CG.state.startsWith('err:')){ el.innerHTML = `<div class="card">โหลดข้อมูลแคมเปญไม่ได้: ${E(CG.state.slice(4))} <button class="btn" data-cg="reload">ลองใหม่</button></div>`; return; }
+  const ed = !!cgDraft, doc = cgDraft || CG, s = doc.staff, a = doc.admin;
+  if(!s){
+    el.innerHTML = `<div class="card"><h3>ยังไม่มีข้อมูลแคมเปญ</h3><div class="card-sub">${CG.edit ? 'เลือกไฟล์ข้อมูลแคมเปญ (.json) เพื่อเริ่มใช้ แล้วตรวจก่อนกดบันทึก' : 'ผู้ดูแลยังไม่ได้ใส่ข้อมูล'}</div>${CG.edit ? '<label class="btn primary">เลือกไฟล์ <input type="file" accept=".json" id="cgFile" hidden></label>' : ''}<div class="cg-msg">${E(cgMsg)}</div></div>`;
+    return;
+  }
+  const today = stDateTH(new Date());
+  const N = v => (Math.round((+v || 0) * 10) / 10).toLocaleString('th-TH');
+  const D = iso => /^\d{4}-\d\d-\d\d$/.test(iso || '') ? `${+iso.slice(8, 10)} ${ST_TH[+iso.slice(5, 7) - 1]}${iso.slice(0, 4) !== today.slice(0, 4) ? ' ' + iso.slice(0, 4) : ''}` : E(iso);
+  // ช่องข้อความ: ดูปกติ = ข้อความ · ตอนแก้ไข = พิมพ์ทับได้เลย
+  const T = (path, v) => ed ? `<span class="cg-ed" contenteditable="plaintext-only" data-cp="${path}" role="textbox">${E(v)}</span>` : E(v);
+  const I = (path, v, type, label) => `<label class="cg-in">${label}<input type="${type}" data-cp="${path}" value="${E(v)}"></label>`;
+  const del = path => ed ? `<button class="table-toggle cg-del" data-cgdel="${path}" aria-label="ลบแถวนี้">ลบ</button>` : '';
+  const add = path => ed ? `<button class="table-toggle cg-add" data-cgadd="${path}">+ เพิ่มแถว</button>` : '';
+  const list = (path, arr) => `<ul class="cg-ul">${(arr || []).map((t, i) => `<li>${T(path + '.' + i, t)} ${del(path + '.' + i)}</li>`).join('')}</ul>${add(path)}`;
+  const tag = t => `<span class="sk-tag ${/ห้าม/.test(t) ? 'sk-bad' : /รอ|ยังไม่/.test(t) ? 'sk-low' : /ขายได้|ตัดสินแล้ว/.test(t) ? 'cg-ok' : ''}">${E(t)}</span>`;
+  const table = (heads, rows, cls) => `<div class="sk-wrap"><table class="sk-tbl cg-tbl ${cls || ''}"><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}${ed ? '<th></th>' : ''}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+  const tr = (path, cells, cls) => `<tr${cls ? ` class="${cls}"` : ''}>${cells.map(c => `<td data-l="${E(c[0])}">${c[1]}</td>`).join('')}${ed ? `<td>${del(path)}</td>` : ''}</tr>`;
+  const card = (h, sub, body) => `<div class="card cg-card"><h3>${h}</h3>${sub ? `<div class="card-sub">${sub}</div>` : ''}${body}</div>`;
+  const tabs = [['price', 'ราคา & เงื่อนไข'], ['camp', 'แคมเปญ & Assumption'], ['plan', 'ปฏิทิน & งานทีม']].concat(a ? [['admin', '🔒 เรื่องรอตัดสินใจ']] : []);
+  if(!tabs.some(t => t[0] === cgTab)) cgTab = 'price';
+  const savedAt = CG.at ? `${D(stDateTH(new Date(CG.at)))}${CG.by ? ' โดย ' + E(CG.by) : ''}` : '';
+  const bar = !CG.edit ? '' : ed
+    ? `<input id="cgBy" class="cg-by" placeholder="ชื่อผู้แก้" value="${E((() => { try{ return localStorage.getItem('hylme_stock_by') || ''; }catch(e){ return ''; } })())}"><button class="btn" data-cg="cancel">ยกเลิก</button><button class="btn primary" data-cg="save">บันทึก ให้ทีมเห็น</button>`
+    : `<button class="btn" data-cg="edit">แก้ไข</button>`;
+  let h = `<div class="cg-top"><div><h2>${T('staff.title', s.title)}</h2><div class="cg-sub">${savedAt ? 'แก้ล่าสุด ' + savedAt : 'ยังไม่ได้บันทึก'}${ed ? ' · <b>กำลังแก้ไข</b> กดที่ข้อความเพื่อพิมพ์ทับ' : ''}</div></div><div class="cg-bar">${bar}</div></div><div class="cg-msg" id="cgMsg">${E(cgMsg)}</div>`;
+  if((s.warn || []).length || ed) h += `<div class="cg-warn"><b>ห้ามพลาด</b>${list('staff.warn', s.warn)}</div>`;
+  h += `<div class="seg cg-seg">${tabs.map(t => `<button data-cgtab="${t[0]}" class="${t[0] === cgTab ? 'active' : ''}">${t[1]}</button>`).join('')}</div>`;
+
+  if(cgTab === 'price'){
+    const until = s.webUntil || '', after = until && today > until, left = until ? cgDays(today, until) : null;
+    const nextDay = until ? stockAddDays(until, 1) : '';
+    const on = '<span class="sk-tag cg-ok">ใช้อยู่ตอนนี้</span>';
+    const sub = !until ? '' : after ? `ราคาชุดใหม่เริ่มใช้แล้วตั้งแต่ ${D(nextDay)}` : `โปรหมดสิ้นวันที่ ${D(until)} ${left ? `(อีก ${left} วัน)` : '(วันนี้วันสุดท้าย)'} แล้วเปลี่ยนเป็นราคาใหม่`;
+    h += card('โปรบนเว็บ', sub + (ed ? I('staff.webUntil', until, 'date', 'วันสุดท้ายของโปร') : ''), table(['สินค้า', `ถึง ${D(until)} (บาท) ${after ? '' : on}`, `ตั้งแต่ ${D(nextDay)} (บาท) ${after ? on : ''}`],
+      (s.web || []).map((r, i) => tr('staff.web.' + i, [['สินค้า', `<b>${T(`staff.web.${i}.p`, r.p)}</b>`], ['ถึง ' + D(until), `<span class="${after ? 'cg-off' : 'cg-on'}">${T(`staff.web.${i}.now`, r.now)}</span>`], ['ตั้งแต่ ' + D(nextDay), `<span class="${after ? 'cg-on' : 'cg-off'}">${T(`staff.web.${i}.next`, r.next)}</span>`]]))) + add('staff.web') + list('staff.webNotes', s.webNotes));
+    h += card('ข้อเสนอผ่าน LINE และการโทร', '', table(['ข้อเสนอ', 'ราคา (บาท)', 'เงื่อนไข', 'สถานะ'],
+      (s.line || []).map((r, i) => tr('staff.line.' + i, [['ข้อเสนอ', `<b>${T(`staff.line.${i}.p`, r.p)}</b>`], ['ราคา', T(`staff.line.${i}.price`, r.price)], ['เงื่อนไข', T(`staff.line.${i}.cond`, r.cond)], ['สถานะ', ed ? T(`staff.line.${i}.st`, r.st) : tag(r.st)]]))) + add('staff.line'));
+  }
+  if(cgTab === 'camp'){
+    const bills = cgBills(), R = bills ? campaignCount(s.camps, bills, today) : null;
+    const ok = R ? R.filter(r => r.ok && r.goal) : [], sum = k => ok.reduce((x, r) => x + (r[k] || 0), 0);
+    const bar1 = r => { const p = Math.min(100, r.pct || 0), t = Math.min(100, r.past / (r.past + r.left) * 100), c = r.pct >= 100 || r.forecast >= r.goal ? 'good' : 'bad';
+      return `<div class="cg-prog cg-${c}" title="ขีด = เวลาที่ผ่านไป ${Math.round(t)}%"><i style="width:${p}%"></i><u style="left:${t}%"></u></div>`; };
+    const res = (c, r) => !r ? '<div class="cg-res">กำลังโหลดยอดขาย…</div>' : !r.ok ? '<div class="cg-res">ยังนับยอดไม่ได้: ใส่สินค้า จำนวนต่อเซต ราคา และช่วงวันให้ครบ</div>' : `
+      <div class="cg-num"><b>${N(r.done)}</b> / ${N(r.goal)} เซต <span>${r.pct == null ? '' : Math.round(r.pct) + '%'}</span></div>${bar1(r)}
+      <div class="cg-res">วันนี้ ${N(r.today)} · เฉลี่ย ${r.perDay == null ? '–' : N(r.perDay)} ต่อวัน${r.left ? ` · ต้องได้ <b>${N(r.needDay)}</b> ต่อวัน` : ''}<br>${r.left ? `ถ้าขายเท่าเดิม จบที่ราว ${r.forecast == null ? '–' : N(r.forecast)} เซต` : 'จบแคมเปญแล้ว'}${r.basePct == null ? '' : ` · ซื้อแล้ว ${N(r.basePct)}% ของฐาน`}</div>`;
+    if(ok.length) h += `<div class="cg-total"><div><b>${N(sum('done'))}</b> / ${N(sum('goal'))} เซต<span>ขายแล้วรวมทุกแคมเปญที่มีเป้า</span></div><div><b>${N(sum('today'))}</b> เซต<span>วันนี้</span></div><div><b>${N(Math.ceil(sum('needRaw')))}</b> เซต<span>ต้องขายต่อวันจากนี้</span></div><div><b>${N(sum('forecast'))}</b> เซต<span>คาดว่าจบที่ (ถ้าขายเท่าเดิม)</span></div></div>`;
+    h += card('แคมเปญที่มีเป้า', 'เราเชื่ออะไร และตัวเลขไหนต้องเป็นจริงจึงจะถึงเป้า · ยอดนับสดจากออเดอร์', `<div class="cg-camps">${(s.camps || []).map((c, i) => { const P = `staff.camps.${i}.`; return `<div class="cg-camp">
+      <div class="cg-camp-h"><b>${T(P + 'name', c.name)}</b>${del('staff.camps.' + i)}</div>
+      ${res(c, R && R[i])}
+      <dl><dt>ขายใคร</dt><dd>${T(P + 'who', c.who)}</dd><dt>เราเชื่อว่า</dt><dd>${T(P + 'believe', c.believe)}</dd><dt>ต้องเป็นจริง</dt><dd>${T(P + 'need', c.need)}</dd></dl>
+      ${ed ? `<div class="cg-cfg">${I(P + 'goal', c.goal, 'number', 'เป้า (เซต)')}${I(P + 'price', c.price, 'number', 'ราคา/เซต')}${I(P + 'qty', c.qty, 'number', 'ชิ้น/เซต')}${I(P + 'base', c.base, 'number', 'ฐานลูกค้า (0 = ไม่ใช้)')}${I(P + 'from', c.from, 'date', 'เริ่ม')}${I(P + 'to', c.to, 'date', 'จบ')}
+        <label class="cg-in">สินค้า<select data-cp="${P}prod"><option value=""></option>${cgProducts(c.prod).map(p => `<option${p === c.prod ? ' selected' : ''}>${E(p)}</option>`).join('')}</select></label>
+        <label class="cg-in">นับช่องทาง<select data-cp="${P}ch">${Object.entries(CG_CH).map(([k, v]) => `<option value="${k}"${k === (c.ch || '') ? ' selected' : ''}>${v}</option>`).join('')}</select></label></div>` : ''}</div>`; }).join('')}</div>` + add('staff.camps') + list('staff.campNotes', s.campNotes)
+      + (R && sum('mixed') ? `<div class="st-sub">มีบิลราคาโปรที่คละสินค้าอื่นอีก ${N(sum('mixed'))} บิล ไม่ได้นับเป็นเซต</div>` : ''));
+    h += card('แคมเปญที่ยังไม่มีเป้า', '', table(['แคมเปญ', 'เราเชื่อว่า', 'สถานะ'], (s.others || []).map((r, i) => tr('staff.others.' + i, [['แคมเปญ', `<b>${T(`staff.others.${i}.name`, r.name)}</b>`], ['เราเชื่อว่า', T(`staff.others.${i}.believe`, r.believe)], ['สถานะ', T(`staff.others.${i}.st`, r.st)]]))) + add('staff.others'));
+    h += card('กติกานับยอด', '', list('staff.rules', s.rules));
+  }
+  if(cgTab === 'plan'){
+    const cal = (s.cal || []).map((r, i) => [r, i]); if(!ed) cal.sort((x, y) => String(x[0].d).localeCompare(String(y[0].d)));
+    const next = cal.find(x => x[0].d >= today);
+    h += card('ปฏิทิน', '', table(['วันที่', 'สิ่งที่เกิดขึ้น', 'ต้องพร้อมก่อน'], cal.map(([r, i]) => { const n = /^\d{4}-/.test(r.d || '') ? cgDays(today, r.d) : null;
+      return tr('staff.cal.' + i, [['วันที่', ed ? `<input type="date" data-cp="staff.cal.${i}.d" value="${E(r.d)}">` : `<b>${D(r.d)}</b> <span class="cg-when">${n === 0 ? 'วันนี้' : n > 0 ? `อีก ${n} วัน` : 'ผ่านแล้ว'}</span>`], ['สิ่งที่เกิดขึ้น', T(`staff.cal.${i}.what`, r.what)], ['ต้องพร้อมก่อน', T(`staff.cal.${i}.ready`, r.ready)]], ed ? '' : n < 0 ? 'cg-past' : next && next[1] === i ? 'cg-next' : ''); })) + add('staff.cal'));
+    h += card('แต่ละทีมต้องทำอะไร', '', table(['ทีม', 'สิ่งที่ต้องทำ', 'ตัวเลขที่ดูทุกวัน'], (s.teams || []).map((r, i) => tr('staff.teams.' + i, [['ทีม', `<b>${T(`staff.teams.${i}.t`, r.t)}</b>`], ['สิ่งที่ต้องทำ', T(`staff.teams.${i}.todo`, r.todo)], ['ตัวเลขที่ดูทุกวัน', T(`staff.teams.${i}.num`, r.num)]]))) + add('staff.teams'));
+  }
+  if(cgTab === 'admin' && a){
+    h += card('เรื่องที่ต้องตัดสินใจ', 'เห็นเฉพาะผู้ดูแล รหัสพนักงานไม่เห็นแท็บนี้', table(['เรื่อง', 'ข้อเสนอ', 'ภายใน', 'สถานะ'], (a.decide || []).map((r, i) => tr('admin.decide.' + i, [['เรื่อง', `<b>${T(`admin.decide.${i}.q`, r.q)}</b>`], ['ข้อเสนอ', T(`admin.decide.${i}.a`, r.a)], ['ภายใน', T(`admin.decide.${i}.by`, r.by)], ['สถานะ', ed ? T(`admin.decide.${i}.st`, r.st) : tag(r.st)]]))) + add('admin.decide'));
+    h += card('งบและข้อควรรู้', '', list('admin.notes', a.notes));
+  }
+  el.innerHTML = h;
+}
+function cgProducts(cur){
+  const set = new Set(cur ? [cur] : []);
+  if(typeof DATA !== 'undefined' && DATA) (DATA.historyProducts || []).slice(-4000).forEach(p => { if(p.__short) set.add(p.__short); });
+  return Array.from(set).sort();
+}
+async function cgClick(e){
+  const b = e.target.closest('button'); if(!b) return;
+  if(b.dataset.cgtab){ cgTab = b.dataset.cgtab; renderCampaignPage(); return; }
+  if(b.dataset.cgadd){ const p = b.dataset.cgadd, arr = cgPath(p) || cgPath(p, []); arr.push(JSON.parse(JSON.stringify(CG_BLANK[p]))); cgDirty = true; renderCampaignPage(); return; }
+  if(b.dataset.cgdel){ const ks = b.dataset.cgdel.split('.'), i = +ks.pop(); cgPath(ks.join('.')).splice(i, 1); cgDirty = true; renderCampaignPage(); return; }
+  const act = b.dataset.cg;
+  if(act === 'reload'){ CG.state = ''; renderCampaignPage(); }
+  if(act === 'edit'){ cgDraft = JSON.parse(JSON.stringify({ staff:CG.staff, admin:CG.admin || {} })); cgDirty = false; cgMsg = ''; renderCampaignPage(); }
+  if(act === 'cancel'){
+    if(cgDirty && !(await HylmeVault.dialog({ title:'ทิ้งที่แก้ไว้?', message:'ที่แก้ไว้ยังไม่ได้บันทึก', okText:'ทิ้ง', cancelText:'กลับไปแก้ต่อ' }))) return;
+    cgDraft = null; cgDirty = false; cgMsg = ''; renderCampaignPage();
+  }
+  if(act === 'save'){
+    const by = (document.getElementById('cgBy').value || '').trim();
+    if(!by){ cgMsg = 'ใส่ชื่อผู้แก้ก่อนบันทึก'; document.getElementById('cgMsg').textContent = cgMsg; document.getElementById('cgBy').focus(); return; }
+    try{ localStorage.setItem('hylme_stock_by', by); }catch(x){}
+    b.disabled = true; b.textContent = 'กำลังบันทึก…';
+    try{
+      const j = await HylmeVault.campaign.save({ base:CG.id, by, staff:cgDraft.staff, admin:cgDraft.admin });
+      CG = Object.assign({}, CG, { id:j.id, at:j.at, by, staff:cgDraft.staff, admin:cgDraft.admin });
+      cgDraft = null; cgDirty = false; cgMsg = 'บันทึกแล้ว ทีมเห็นชุดนี้เมื่อเปิดหน้านี้ครั้งถัดไป';
+    }catch(x){ cgMsg = 'บันทึกไม่สำเร็จ: ' + x.message; }   // ที่แก้ไว้ยังอยู่บนหน้า
+    renderCampaignPage();
+  }
+}
+function cgInput(e){
+  const t = e.target, p = t.dataset && t.dataset.cp;
+  if(!p || !cgDraft) return;
+  cgPath(p, t.isContentEditable ? t.textContent.replace(/\s+/g, ' ').trim() : t.type === 'number' ? +t.value || 0 : t.value);
+  cgDirty = true;
+}
+(function initCampaignPage(){
+  const el = document.getElementById('campaignPage');
+  if(!el || !el.addEventListener) return;
+  el.addEventListener('click', cgClick);
+  el.addEventListener('input', cgInput);
+  el.addEventListener('change', async e => {
+    if(e.target.id !== 'cgFile' || !e.target.files[0]) return;
+    try{
+      const j = JSON.parse(await e.target.files[0].text());
+      if(!j || !j.staff || !Array.isArray(j.staff.web) || !Array.isArray(j.staff.camps)) throw new Error('ไม่ใช่ไฟล์ข้อมูลแคมเปญ');
+      cgDraft = { staff:j.staff, admin:j.admin || {} }; cgDirty = true; cgMsg = 'ตรวจข้อมูล แล้วกด "บันทึก ให้ทีมเห็น"';
+    }catch(x){ cgMsg = 'อ่านไฟล์ไม่ได้: ' + x.message; }
+    renderCampaignPage();
+  });
+  window.addEventListener('beforeunload', e => { if(cgDraft && cgDirty){ e.preventDefault(); e.returnValue = ''; } });
+})();
+/* CAMPAIGN END */
 
 (function initAppPages(){
   const nav = document.getElementById('pageTabs');
