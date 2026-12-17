@@ -64,6 +64,15 @@ ok(ids(c1.check).includes('10') && /ค้างจาก 17 ธ\.ค\./.test((c
 const c2 = run('2026-12-20', {}, { [T]: { ids: ['PK-1', 'PK-2', 'PK-3'] } });
 ok(ids(c2.ship) === '9' && ids(c2.check) === '7,13', 'the 19th was never printed -> its orders are on the sheet of the 20th; leftovers of the 18th to check: ' + ids(c2.ship) + ' / ' + ids(c2.check));
 ok(!ids(run('2026-12-20').ship), 'before the first printed sheet nothing is carried (those days went out the old way)');
+// where did yesterday's orders go: every one is in exactly one group (owner: "39 orders yesterday, the sheet says 27")
+const R = (st, day = T) => ctx.shipRecon(leads, orders, st, day, gone);
+const rc = R(s);
+ok(rc.total === 9 && rc.groups.reduce((a, g) => a + g.n, 0) === 9, 'groups add up to all orders confirmed yesterday: ' + rc.groups.map((g) => g.key + '=' + g.n).join(' '));
+ok(rc.groups.map((g) => g.key + '=' + g.n).join() === 'ship=2,check=1,later=1,stock=1,nodate=1,mkp=1,gift=1,gone=1', 'each group counted, empty ones left out');
+ok(rc.fromBefore === 1 && rc.groups[0].n + rc.fromBefore === s.ship.length, 'from yesterday + from earlier days = the sheet');
+ok(/21 ธ\.ค\./.test(rc.groups.find((g) => g.key === 'later').list[0].why) && rc.groups.find((g) => g.key === 'check').list[0].no === 7, 'order number and reason for each one that is not on the sheet');
+const rt = R(run(T, { 'PK-7': true, 'PK-6': true }));
+ok(rt.groups[0].n === 4 && !rt.groups.some((g) => g.key === 'stock' || g.key === 'check'), 'ticked in by the owner -> moves to the sheet group');
 // the GoSell file = the same list as the sheet, so labels and sheet have the same count; nothing is uploaded twice
 const F = (st, sheet = s, day = T) => ctx.shipFile(orders, sheet, day, st);
 const fids = (f) => [...new Set(f.rows.map((r) => r.leadId))].map((x) => x.slice(3)).join();

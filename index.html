@@ -9756,6 +9756,23 @@ function shipSheet(orders, day, pick, printed){
     noDate: orders.filter(o => o.wait === 'nodate' && open(o)).length, waitStock: orders.filter(o => o.wait === 'stock' && open(o)).length,
     gift: orders.filter(o => o.gift && o.shipOn === day).length, dropped: printed[day] ? printed[day].ids.filter(id => !have.has(id)) : [] };
 }
+// ออเดอร์ที่ยืนยันเมื่อวานไปอยู่ไหนบ้าง (owner 17 ธ.ค. 69: "เมื่อวาน 39 ออเดอร์ พิมพ์ได้ 27 ไม่ตรง") — ทุกใบอยู่กลุ่มเดียว รวมแล้วต้องเท่ายอดเมื่อวาน
+// -> { total, groups: [{ key, label, n, list: [{ no, why }] }], fromBefore = ใบในใบส่งของที่มาจากวันก่อนหน้านั้น }
+const SHIP_GROUPS = [['ship', 'ส่งวันนี้'], ['check', 'เช็กก่อน'], ['later', 'นัดส่งวันหลัง'], ['stock', 'รอของเข้า'], ['nodate', 'รอนัดวัน'],
+  ['mkp', 'Shopee / TikTok / Lazada'], ['gift', 'กระเช้า messenger'], ['gone', 'ยกเลิกแล้ว'], ['nocode', 'ไม่มีรหัสสินค้า'], ['other', 'อื่น ๆ']];
+function shipRecon(leads, orders, s, day, goneOf){
+  const y = gosellAddDays(day, -1), by = new Map(orders.map(o => [o.leadId, o])), g = {};
+  const ship = new Set(s.ship.map(o => o.leadId)), check = new Map(s.check.map(o => [o.leadId, o]));
+  const mine = leads.filter(l => String(l.__date || '').slice(0, 10) === y);
+  mine.forEach(l => {
+    const id = l['Lead ID'], o = by.get(id);
+    const [k, why] = isMarketplaceOrder(l) ? ['mkp', 'อยู่ใน GoSell แล้ว'] : goneOf && goneOf(id) ? ['gone', 'ยกเลิก / ลบใน Pancake'] : !o ? ['nocode', 'ไม่มีรหัสสินค้า — คีย์เอง']
+      : ship.has(id) ? ['ship', ''] : o.gift ? ['gift', ''] : check.has(id) ? ['check', check.get(id).why] : o.wait === 'nodate' ? ['nodate', o.why] : o.wait === 'stock' ? ['stock', o.why]
+      : o.shipOn > day ? ['later', 'นัดส่ง ' + gosellThShort(o.shipOn)] : ['other', ''];
+    (g[k] = g[k] || []).push({ no: o ? o.orderNo : String(id).replace(/^PK-/, ''), why });
+  });
+  return { total: mine.length, fromBefore: s.ship.length - (g.ship || []).length, groups: SHIP_GROUPS.filter(([k]) => g[k]).map(([key, label]) => ({ key, label, n: g[key].length, list: g[key] })) };
+}
 // ไฟล์ GoSell จากรายการเดียวกับใบส่งของ (ใบปะหน้า = ใบส่งของ นับแล้วตรงกัน) · printed[วัน].file = เลขที่อยู่ในไฟล์ที่โหลดไปแล้ว
 // mode: first = ทั้งใบ · more = เฉพาะที่เพิ่มหลังโหลด · again = ไฟล์เดิม · already = อยู่ในไฟล์วันอื่นแล้ว ไม่ใส่ซ้ำ · extra = อยู่ในไฟล์แต่ไม่อยู่ในใบส่งของแล้ว
 function shipFile(orders, s, day, printed){
@@ -14349,7 +14366,7 @@ function gosellRangeLabel(from, to){
 // ---- ใบส่งของประจำวัน (owner 17 ธ.ค. 69) ----
 const SHIP_FILE_FROM = '2026-12-18';            // วันส่งแรกที่ใช้ไฟล์จากใบส่งของ — ก่อนหน้านี้อัปเข้า GoSell แบบเดิมไปแล้ว
 const SHIP_SHEET_KEY = 'hylme_ship_sheet_v1';   // { pick: { วัน: { เลขออเดอร์: true/false } }, printed: { วัน: { at, ids } } } — จำในเครื่องนี้ 45 วัน
-let shipDaySel = '', SHIP_NOW = null, shipMsg = '';
+let shipDaySel = '', SHIP_NOW = null, shipMsg = '', shipWhyOpen = false;
 function shipStore(){
   const out = { pick: {}, printed: {} };
   try{
@@ -14368,6 +14385,8 @@ function renderShipSheet(){
   const orders = shipOrders(recent, DATA.historyProducts || [], DATA.contactAccountByLead, mcRepeatCtx(), id => pkGoneNow().get(id));
   const of = d => shipSheet(orders, d, st.pick[d] || {}, st.printed), s = of(day), rec = st.printed[day] && st.printed[day].at ? st.printed[day] : null, locked = !!(window.HylmeVault && HylmeVault.isLocked());
   const file = shipFile(orders, s, day, st.printed);
+  const rc = shipRecon(recent, orders, s, day, id => pkGoneNow().get(id)), yday = gosellAddDays(day, -1), pre = {};
+  orders.filter(o => o.orderDate === yday || o.shipOn === day).forEach(o => o.items.forEach(i => { const p = { 'Product Code': i.sku, 'Product Name': i.name }; if(isPreorderItem(p)) pre[i.sku] = { name: i.name, on: isSkuApproved(p) }; }));
   SHIP_NOW = { day, s, orders };
   GOSELL_MAIL = shipSheetReport(s, day);
   document.getElementById('gosellTitle').textContent = 'ใบส่งของ ' + shipDayFull(day);
@@ -14392,10 +14411,15 @@ function renderShipSheet(){
     + (shipMsg ? warn(esc(shipMsg)) : '')
     + `<div class="gs-tiles">${tile('ต้องส่ง', fmtNum(s.ship.length), `${fmtNum(s.units)} ชิ้น`, 'pos')}${tile('COD', '฿' + fmtNum(s.cod), `${fmtNum(s.codN)} ใบ · โอนแล้ว ${fmtNum(s.paidN)} ใบ`)}
       ${tile('นัดส่งวันหลัง', fmtNum(nUp), s.upcoming.slice(0, 4).map(u => `${gosellThShort(u.day)} = ${u.n}`).join(' · ') || 'ไม่มี')}${tile('เช็กก่อน', fmtNum(s.check.length), s.check.length ? 'ยังไม่อยู่ในใบส่งของ' : 'ไม่มี', s.check.length ? 'neg' : '')}</div>`
+    + `<div style="border:1px solid var(--border);border-radius:14px;padding:12px 14px;background:var(--surface-2);font-size:13px;line-height:1.9;margin-bottom:10px;"><b>ยืนยันเมื่อวาน (${gosellThShort(yday)}) ${fmtNum(rc.total)} ใบ</b> = ${rc.groups.map(x => `${x.label} <b>${fmtNum(x.n)}</b>`).join(' + ') || '0'}
+        <br><b>ใบส่งของ ${fmtNum(s.ship.length)} ใบ</b> = จากเมื่อวาน ${fmtNum(s.ship.length - rc.fromBefore)} + สั่งก่อนหน้านั้น ${fmtNum(rc.fromBefore)}
+        ${rc.groups.some(x => x.key !== 'ship') ? `<details${shipWhyOpen ? ' open' : ''} id="shipWhy"><summary style="cursor:pointer;color:var(--series-1);">ดูว่าใบไหนไม่อยู่ในใบส่งของ เพราะอะไร (${fmtNum(rc.groups.filter(x => x.key !== 'ship').reduce((a, x) => a + x.n, 0))})</summary>${rc.groups.filter(x => x.key !== 'ship').map(x => `<div><b>${x.label}</b>: ${x.list.map(o => esc(String(o.no)) + (o.why && !['mkp', 'gone'].includes(x.key) ? ` <span class="gs-muted">(${esc(o.why)})</span>` : '')).join(', ')}</div>`).join('')}</details>` : ''}</div>`
+    + (Object.keys(pre).length ? `<div class="gs-hint" style="margin:0 0 8px;">พรีออเดอร์ — ของเข้าแล้วติ๊ก (มีผลกับใบของเมื่อวานและใบที่นัดส่งวันนี้ · ใบเก่ากว่านั้นใส่เลขเพิ่มเอง): ${Object.entries(pre).map(([k, v]) => `<label style="margin-right:12px;white-space:nowrap;"><input type="checkbox" data-gssku="${esc(k)}" ${v.on ? 'checked' : ''}> ${esc(v.name)}</label>`).join('')}</div>` : '')
     + (s.upcoming.length > 4 ? `<div class="gs-hint">นัดส่งวันหลังทั้งหมด: ${s.upcoming.map(u => `${gosellThShort(u.day)} = ${u.n}`).join(' · ')}</div>` : '')
     + `<div class="gs-hint">ยังไม่มีวันส่ง: รอลูกค้านัดวัน ${fmtNum(s.noDate)} · รอของเข้า ${fmtNum(s.waitStock)} (30 วันล่าสุด อาจมีใบที่ส่งไปแล้วปนอยู่) — ใส่ "จัดส่ง 21 ธ.ค." ในหมายเหตุ Pancake แล้วจะขึ้นวันนั้นเอง${s.gift ? ` · 🎁 กระเช้า 1,590 อีก ${fmtNum(s.gift)} ใบ แยกปุ่มด้านบน` : ''}</div>
       <div class="gs-daybar" style="margin:12px 0 0;">เพิ่มใบเข้าวันนี้เอง <input type="text" id="shipAdd" placeholder="เลขออเดอร์ เช่น 12041" style="padding:6px 10px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-primary);font-family:var(--font);font-size:13px;"><button type="button" class="table-toggle" data-gsshipadd="1">เพิ่ม</button></div>`;
 
+  const why = document.getElementById('shipWhy'); if(why) why.addEventListener('toggle', () => { shipWhyOpen = why.open; });
   const line = (o, on) => `<tr><td style="width:28px;"><input type="checkbox" class="gs-check" data-gsship="${esc(o.leadId)}" ${on ? 'checked' : ''}></td><td><b>${esc(String(o.orderNo))}</b></td><td>${esc(o.name) || '<span class="gs-neg">— ไม่มีชื่อ —</span>'}${o.why ? `<div class="gs-sub"><span class="gs-tag warn">${esc(o.why)}</span></div>` : ''}</td>
       <td>${o.items.map(i => `${esc(i.name)} × ${fmtNum(i.qty)}`).join('<br>')}</td><td class="gs-note">${mcNoteHtml(o.note)}</td><td class="num">${o.cod === '' ? '<span class="gs-neg">ไม่รู้</span>' : Number(o.cod) > 0 ? fmtBahtFull(o.cod) : '<span class="gs-muted">โอนแล้ว</span>'}</td></tr>`;
   const table = (a, on) => `<table class="order-table"><thead><tr><th></th><th>ออเดอร์</th><th>ผู้รับ</th><th>สินค้า</th><th>หมายเหตุ</th><th style="text-align:right">COD</th></tr></thead><tbody>${a.map(o => line(o, on)).join('')}</tbody></table>`;
