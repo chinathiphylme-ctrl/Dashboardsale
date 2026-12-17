@@ -1,0 +1,41 @@
+// node tools/test_keep_period.mjs — owner 17 Dec 2026: choosing a product, then clearing it, jumped to an old day (29 Jun)
+// the page kept the position in the list, and a product's list has fewer days; it must keep the date itself
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+let bad = 0;
+const ok = (c, m) => { if (!c) { bad++; console.log('FAIL', m); } else console.log('ok  ', m); };
+const i0 = html.indexOf('/* KEEP PERIOD START'), i1 = html.indexOf('/* KEEP PERIOD END */');
+ok(i0 > 0 && i1 > i0, 'keep-period code present');
+if (!(i0 > 0 && i1 > i0)) process.exit(1);
+const ctx = {}; vm.createContext(ctx);
+vm.runInContext(html.slice(i0, i1) + '\nthis.keepPeriods = keepPeriods;', ctx);
+const D = (days, weeks = ['2026-12-13'], months = ['2026-12']) => ({ days: days.map(date => ({ date })), weeks: weeks.map(key => ({ key })), months: months.map(key => ({ key })) });
+const all = ['2026-06-28', '2026-06-29', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13'];
+const full = D(all), few = D(['2026-12-10', '2026-12-12']);
+const at = (d, s) => d.days[s.dayIndex].date;
+const st = i => ({ dayIndex: i, weekIndex: 0, monthIndex: 0 });
+
+let s = st(3); ctx.keepPeriods(s, full, few);
+ok(at(few, s) === '2026-12-10', 'product not sold that day: the nearest earlier day');
+ctx.keepPeriods(s, few, full);
+ok(at(full, s) === '2026-12-11', 'product cleared: back to the day that was open');
+s = st(5); ctx.keepPeriods(s, full, few); ctx.keepPeriods(s, few, full);
+ok(at(full, s) === '2026-12-13', 'last day comes back, not an old one');
+s = st(5); ctx.keepPeriods(s, full, few); s.dayIndex = 0; ctx.keepPeriods(s, few, full);
+ok(at(full, s) === '2026-12-10', 'day changed while the product was chosen: that day stays');
+s = st(0); ctx.keepPeriods(s, full, few);
+ok(s.dayIndex === 0, 'nothing earlier: the first day');
+s = st(4); ctx.keepPeriods(s, full, D(all.concat('2026-12-14')));
+ok(s.dayIndex === 4, 'new data with one more day: same day stays open');
+s = st(5); ctx.keepPeriods(s, full, D([], [], []));
+ok(s.dayIndex === 0, 'empty list is safe');
+s = st(99); ctx.keepPeriods(s, null, full);
+ok(s.dayIndex === 5, 'first load: inside the list');
+const fm = D(all, ['2026-12-06', '2026-12-13'], ['2026-06', '2026-07', '2026-12']), pm = D(['2026-12-12'], ['2026-12-06'], ['2026-07', '2026-12']);
+s = { dayIndex: 5, weekIndex: 1, monthIndex: 2 }; ctx.keepPeriods(s, fm, pm);
+ok(pm.months[s.monthIndex].key === '2026-12', 'month kept while the product is chosen');
+ctx.keepPeriods(s, pm, fm);
+ok(fm.months[s.monthIndex].key === '2026-12' && fm.weeks[s.weekIndex].key === '2026-12-13' && at(fm, s) === '2026-12-13', 'day, week and month all come back, whichever was on screen');
+ok(/keepPeriods\(state, DATA,/.test(html), 'every rebuild of the page uses it');
+console.log(bad ? bad + ' FAILED' : 'all ok'); process.exit(bad ? 1 : 0);

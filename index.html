@@ -12155,6 +12155,14 @@ function recomputeDataset(options = {}){
   const shownWeeks  = shownOnly(weeks,  p => p.key);
   const shownMonths = shownOnly(months, p => p.key + '-01');
 
+  // ขอบเขตวันที่ของโหมดเลือกช่วงเอง = ทั้งบริษัทก่อนกรอง — เดิมใช้วันที่ที่เหลือหลังกรอง ช่วงที่เลือกไว้จึงถูกตัดสั้นและไม่กลับคืน
+  const dateBounds = { lo:null, hi:null };
+  transactionLeads.forEach(r => { if(!r.__cancelled && (dateBounds.hi === null || r.__date > dateBounds.hi)) dateBounds.hi = r.__date; });
+  if(dateBounds.hi) transactionLeads.forEach(r => { if(!r.__cancelled && r.__date >= dateBounds.hi.slice(0, 4) + '-01-01' && (dateBounds.lo === null || r.__date < dateBounds.lo)) dateBounds.lo = r.__date; });
+
+  // ต้องทำก่อนแทนที่ DATA: ใช้รายการเดิมอ่านว่ากำลังดูวัน/สัปดาห์/เดือนไหนอยู่
+  keepPeriods(state, DATA, { days:shownDays, weeks:shownWeeks, months:shownMonths });
+
   DATA = {
     buildRange,
     stamp: ++DATA_STAMP,
@@ -12172,20 +12180,31 @@ function recomputeDataset(options = {}){
     allLeads: validLeads, allProducts: products,
     unfilteredLeads, unfilteredProducts, transactionLeads, transactionProducts,
     cancelledLeads, cancelInfo: CANCEL_APPLIED,
+    dateBounds,
     teamSummary, allTotals, returningMeta,
     pageStatFiles: uploadedFiles.filter(f => f.kind === 'pagestat' && f.pageStat).map(f => f.pageStat),
   };
 
-  /* ดันตำแหน่งวัน/สัปดาห์/เดือนที่เลือกอยู่ให้กลับเข้าช่วงเสมอ
-     สำคัญตอน "ลบไฟล์" หรืออัปไฟล์เดิมทับ — จำนวนวันอาจน้อยลงกว่าตอนที่ผู้ใช้เลือกไว้
-     ถ้าไม่ดันกลับ currentPeriod() จะเป็น undefined แล้วการ์ดทั้งหน้าจะ render พัง */
-  const clampIdx = (v, arr) => { const n = (arr || []).length; return n ? Math.min(Math.max(v | 0, 0), n - 1) : 0; };
-  state.dayIndex   = clampIdx(state.dayIndex,   shownDays);
-  state.weekIndex  = clampIdx(state.weekIndex,  shownWeeks);
-  state.monthIndex = clampIdx(state.monthIndex, shownMonths);
-
   return true;
 }
+
+/* KEEP PERIOD START — วัน/สัปดาห์/เดือนที่เปิดดูอยู่ จำเป็น "วันที่" ไม่ใช่ลำดับในรายการ (owner 17 ธ.ค. 69)
+   เลือกสินค้า/ทีม/เพจ แล้วรายการเหลือเฉพาะวันที่มีออเดอร์ ลำดับเดิมจึงชี้คนละวัน (เอา Olive ออกแล้วเด้งไป 29 มิ.ย.)
+   ไม่มีวันนั้นในรายการใหม่ = วันก่อนหน้าที่ใกล้สุด และจำวันเดิมไว้ พอเอาตัวกรองออกจะกลับมาวันเดิม (ถ้ายังไม่ได้เลือกวันอื่น)
+   ตำแหน่งที่ได้อยู่ในรายการเสมอ — ถ้าหลุดช่วง currentPeriod() จะเป็น undefined แล้วทั้งหน้า render พัง (เช่นตอนลบไฟล์) */
+function keepPeriods(st, before, after){
+  const want = {};
+  [['days', 'dayIndex', 'date'], ['weeks', 'weekIndex', 'key'], ['months', 'monthIndex', 'key']].forEach(([list, at, f]) => {
+    const old = before && before[list] && before[list][st[at]], arr = after[list] || [], kept = st.keep && st.keep[list];
+    const key = !old ? null : kept && kept.shown === old[f] ? kept.key : old[f];
+    let i = Math.min(Math.max(st[at] | 0, 0), Math.max(arr.length - 1, 0));
+    if(key != null){ i = 0; arr.forEach((p, n) => { if(p[f] <= key) i = n; }); }
+    st[at] = i;
+    if(key != null && arr.length) want[list] = { key, shown:arr[i][f] };
+  });
+  st.keep = want;
+}
+/* KEEP PERIOD END */
 
 /* ==================== RENDERING (same pattern regardless of data source) ==================== */
 const tooltipEl = document.getElementById('tooltip');
@@ -12223,6 +12242,7 @@ let rangeDraft = { from:null, to:null, anchorMonth:null };   // ค่าที�
 
 // ขอบเขตวันที่ที่มีข้อมูลจริง (ใช้ตั้งค่าเริ่มต้นและกันไม่ให้เลือกเลยขอบ)
 function rangeBounds(){
+  if(DATA && DATA.dateBounds && DATA.dateBounds.hi) return { lo:DATA.dateBounds.lo, hi:DATA.dateBounds.hi };
   const d = (DATA && DATA.days) || [];
   if(d.length) return { lo:d[0].date, hi:d[d.length-1].date };
   const src = (DATA && DATA.unfilteredLeads) || [];
@@ -14579,7 +14599,6 @@ function applyScope(team, person, channel){
   if(!DATA) return;
   const prevTeam = state.team, prevPerson = state.person, prevChannel = state.channel;
   state.channel = channel === undefined ? (state.channel || '') : (channel || '');
-  const curKey = (() => { try{ const p = currentPeriod(); return state.mode === 'day' ? p.date : p.key; }catch(e){ return null; } })();
   state.team = team; state.person = person || '';
   if(!recomputeDataset()){                       // ตัวกรองนี้ไม่มีข้อมูลเลย -> ย้อนกลับของเดิม
     state.team = prevTeam; state.person = prevPerson; state.channel = prevChannel;
@@ -14587,16 +14606,7 @@ function applyScope(team, person, channel){
     return;
   }
   clearError();
-  ['day','week','month'].forEach(m => {
-    const k = m + 'Index', list = m === 'day' ? DATA.days : m === 'week' ? DATA.weeks : DATA.months;
-    state[k] = Math.min(Math.max(0, state[k]), Math.max(0, list.length - 1));
-  });
-  if(curKey != null){                            // ยังมีช่วงเดิมอยู่ไหม ถ้ามีให้เลือกช่วงเดิมต่อ
-    const list = periodList();
-    const i = list.findIndex(p => (state.mode === 'day' ? p.date : p.key) === curKey);
-    setPeriodIndex(i >= 0 ? i : list.length - 1);
-  }
-  renderAll();
+  renderAll();                                   // ช่วงเวลาเดิมถูกเก็บไว้แล้วใน keepPeriods()
 }
 window.__applyScope = applyScope;
 
