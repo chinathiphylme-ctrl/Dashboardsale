@@ -73,18 +73,32 @@ ok(rc.fromBefore === 1 && rc.groups[0].n + rc.fromBefore === s.ship.length, 'fro
 ok(/21 ธ\.ค\./.test(rc.groups.find((g) => g.key === 'later').list[0].why) && rc.groups.find((g) => g.key === 'check').list[0].no === 7, 'order number and reason for each one that is not on the sheet');
 const rt = R(run(T, { 'PK-7': true, 'PK-6': true }));
 ok(rt.groups[0].n === 4 && !rt.groups.some((g) => g.key === 'stock' || g.key === 'check'), 'ticked in by the owner -> moves to the sheet group');
-// the GoSell file = the same list as the sheet, so labels and sheet have the same count; nothing is uploaded twice
-const F = (st, sheet = s, day = T) => ctx.shipFile(orders, sheet, day, st);
+// the GoSell file = every order of the day (owner: "send them all, the ones not due just wait, approve the ones that are due")
+//   on the sheet = [ส่งได้] first, the rest tagged with what they wait for · an order is uploaded once, on its ship day it is only approved
+const FROM = '2026-12-17';
+const F = (st, sheet = s, day = T) => ctx.shipFile(orders, sheet, day, st, FROM);
 const fids = (f) => [...new Set(f.rows.map((r) => r.leadId))].map((x) => x.slice(3)).join();
+const tagOf = (f, n) => f.rows.find((r) => r.leadId === 'PK-' + n && r.first).notes.split(']')[0] + ']';
 const f1 = F({});
-ok(fids(f1) === ids(s.ship) && f1.mode === 'first' && f1.rows.length === 4 && f1.rows.map((r) => r.seq).join() === '1,1,2,3', 'file = the orders on the sheet, numbered 1..N: ' + fids(f1));
-ok(ctx.gosellAoa(f1.rows).every((r) => r.length === 33) && !f1.rows.some((r) => /^\[/.test(r.notes)), 'same 33 columns, no approval labels needed');
-const f2 = F({ [T]: { ids: [], file: ['PK-1', 'PK-2'] } });
-ok(fids(f2) === '3' && f2.mode === 'more', 'file already downloaded, one order more -> only the new one');
-ok(F({ [T]: { ids: [], file: ['PK-1', 'PK-2', 'PK-3'] } }).mode === 'again', 'nothing new -> same file again');
-const f3 = F({ '2026-12-17': { ids: [], file: ['PK-3'] } });
-ok(fids(f3) === '1,2' && f3.already.join() === 'PK-3', "in another day's file already -> not uploaded twice");
-ok(F({ [T]: { ids: [], file: ['PK-1', 'PK-2', 'PK-3', 'PK-10'] } }).extra.join() === 'PK-10', 'in the file but not on the sheet any more -> cancel it in GoSell');
+ok(fids(f1) === '1,2,3,4,5,6,7' && f1.mode === 'first' && f1.nOk === 3 && f1.nHold === 4, 'every order confirmed yesterday + due today, due ones first: ' + fids(f1));
+ok([1, 2, 3].every((n) => tagOf(f1, n) === '[ส่งได้]') && tagOf(f1, 4) === '[นัดส่ง 21 ธ.ค.]' && tagOf(f1, 5) === '[รอ]' && tagOf(f1, 6) === '[รอ]' && tagOf(f1, 7) === '[เช็กก่อน]', 'first word of the note says approve or wait');
+ok(f1.rows.map((r) => r.seq).join() === '1,1,2,3,4,5,6,7' && ctx.gosellAoa(f1.rows).every((r) => r.length === 33), 'numbered 1..N, same 33 columns');
+ok(!['8', '11', '14', '12', '10', '13'].some((n) => fids(f1).split(',').includes(n)), 'no cancelled, basket, marketplace or older waiting orders');
+const rec1 = { ids: [], file: ['PK-1', 'PK-2', 'PK-3', 'PK-4', 'PK-5', 'PK-6', 'PK-7'], ok: ['PK-1', 'PK-2', 'PK-3'] };
+ok(F({ [T]: rec1 }).mode === 'again' && F({ [T]: rec1 }).approve.length === 0, 'nothing new -> same file again, nothing extra to approve');
+const f2 = F({ [T]: { ids: [], file: ['PK-1', 'PK-2'], ok: ['PK-1', 'PK-2'] } });
+ok(fids(f2) === '3,4,5,6,7' && f2.mode === 'more' && f2.rows[0].seq === 1, 'file already downloaded -> only the new ones');
+// on the ship day: in an earlier file already -> approve it, not upload it
+const D21 = '2026-12-21', s21 = run(D21), f21 = F({ [T]: rec1 }, s21, D21);
+ok(ids(s21.ship) === '4,12' && f21.approve.join() === 'PK-4' && !fids(f21).split(',').includes('4') && fids(f21).split(',').includes('12'), 'due on the 21st: the one uploaded on the 18th is only approved, the older one is in the new file: ' + fids(f21));
+ok(fids(f21).split(',').includes('9') && tagOf(f21, 9) === '[เช็กก่อน]' , 'a day without a file is caught up, past its ship day = to check');
+const s7 = run(T, { 'PK-7': true, 'PK-2': false }), f7 = F({ [T]: rec1 }, s7);
+ok(f7.approve.join() === 'PK-7' && f7.stop.join() === 'PK-2', 'ticked in after the download -> approve too; unticked -> do not approve');
+const fc = F({ '2026-12-17': { ids: [], file: ['PK-8', 'PK-5'], ok: [] } });
+ok(fc.cancel.join() === 'PK-8', 'in an earlier file, cancelled in Pancake now -> cancel it in GoSell');
+ok(F({ '2026-12-17': { ids: [], file: ['PK-8'], ok: [], done: ['PK-8'] } }).cancel.length === 0, 'marked as handled -> no longer shown');
+const fo = ctx.shipFile(orders, s, T, { '2026-12-17': { ids: [], file: ['PK-900', 'PK-901'], ok: [] } }, FROM, new Set(['PK-900']));
+ok(fo.cancel.join() === 'PK-901', 'an old order outside the 120 days the page reads is not called cancelled');
 // print page and report
 const h = ctx.shipSheetHtml(s, T);
 ok(/3 ออเดอร์/.test(h) && (h.match(/class="box"/g) || []).length === 3 && /21 ธ\.ค\./.test(h) && /นับได้/.test(h), 'print page: total, one tick box per order, later days, space for the count');

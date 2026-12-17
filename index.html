@@ -9773,15 +9773,31 @@ function shipRecon(leads, orders, s, day, goneOf){
   });
   return { total: mine.length, fromBefore: s.ship.length - (g.ship || []).length, groups: SHIP_GROUPS.filter(([k]) => g[k]).map(([key, label]) => ({ key, label, n: g[key].length, list: g[key] })) };
 }
-// ไฟล์ GoSell จากรายการเดียวกับใบส่งของ (ใบปะหน้า = ใบส่งของ นับแล้วตรงกัน) · printed[วัน].file = เลขที่อยู่ในไฟล์ที่โหลดไปแล้ว
-// mode: first = ทั้งใบ · more = เฉพาะที่เพิ่มหลังโหลด · again = ไฟล์เดิม · already = อยู่ในไฟล์วันอื่นแล้ว ไม่ใส่ซ้ำ · extra = อยู่ในไฟล์แต่ไม่อยู่ในใบส่งของแล้ว
-function shipFile(orders, s, day, printed){
-  const mine = new Set((printed[day] && printed[day].file) || []), other = new Set(), on = new Set(s.ship.map(o => o.leadId));
-  Object.keys(printed).forEach(d => { if(d !== day) (printed[d].file || []).forEach(id => other.add(id)); });
-  const want = s.ship.filter(o => !other.has(o.leadId)), more = want.filter(o => !mine.has(o.leadId));
+// ไฟล์ GoSell = ทุกออเดอร์ของวัน (owner 17 ธ.ค. 69: "เอาให้เขาไปทั้งหมด อันที่ยังไม่ต้องอนุมัติก็รอไว้") · ที่ต้องอนุมัติ = ใบที่อยู่ในใบส่งของเท่านั้น
+// ใบส่งของขึ้นก่อน [ส่งได้] แล้วตามด้วยใบที่ยังไม่ส่ง [นัดส่ง …] [รอ] [เช็กก่อน] — นับเฉพาะใบที่ยืนยันตั้งแต่ from ถึงเมื่อวาน ออเดอร์หนึ่งอัปครั้งเดียว
+// printed[วัน] = { file: เลขในไฟล์ที่โหลดแล้ว, ok: เลขที่ติด [ส่งได้] ในไฟล์นั้น, done: ยกเลิกใน GoSell แล้ว } · mode: first = ทั้งไฟล์ · more = เฉพาะที่เพิ่ม · again = ไฟล์เดิม
+// approve = ต้องส่งวันนี้ แต่อัปไปแล้วตอนยังรอ → ไปกดอนุมัติ · stop = ติด [ส่งได้] แต่เอาออกจากใบส่งของแล้ว · cancel = อัปไปแล้ว แต่ยกเลิกใน Pancake
+// alive = Set ของออเดอร์ทุกช่วงที่ยังไม่ยกเลิก (orders มีแค่ 120 วันล่าสุด ใบเก่ากว่านั้นไม่ใช่ใบยกเลิก)
+function shipFile(orders, s, day, printed, from, alive){
+  const log = d => printed[d] || {}, mine = new Set(log(day).file || []), other = new Set(), okd = new Set(), on = new Set(s.ship.map(o => o.leadId)), live = alive || new Set(orders.map(o => o.leadId));
+  const cancel = [];
+  Object.keys(printed).forEach(d => {
+    const r = log(d), done = new Set(r.done || []);
+    (r.file || []).forEach(id => { if(d !== day) other.add(id); if(!live.has(id) && !done.has(id)) cancel.push(id); });
+    (r.ok || []).forEach(id => okd.add(id));
+  });
+  const why = new Map(s.check.map(o => [o.leadId, o.why]));
+  const held = orders.filter(o => !o.gift && !on.has(o.leadId) && o.orderDate >= from && o.orderDate < day).map(o => {
+    const kind = why.has(o.leadId) || (o.shipOn && o.shipOn <= day) ? 2 : o.wait ? 1 : 0;
+    const tag = kind === 0 ? `[นัดส่ง ${gosellThShort(o.shipOn)}]` : kind === 1 ? `[รอ] ${o.why}` : `[เช็กก่อน] ${why.get(o.leadId) || 'เลยวันส่ง ' + gosellThShort(o.shipOn)}`;
+    return { o, tag, kind };
+  }).sort((a, b) => a.kind - b.kind || a.o.shipOn.localeCompare(b.o.shipOn) || String(a.o.orderNo).localeCompare(String(b.o.orderNo), 'en', { numeric: true }));
+  const want = s.ship.map(o => ({ o, tag: '[ส่งได้]', ok: true })).concat(held).filter(x => !other.has(x.o.leadId)), more = want.filter(x => !mine.has(x.o.leadId));
   const mode = !mine.size ? 'first' : more.length ? 'more' : 'again', pick = mode === 'more' ? more : want;
-  return { mode, n: pick.length, rows: pick.flatMap((o, i) => o.rows.map(r => Object.assign({}, r, { seq: i + 1, status: GOSELL_STATUS }))),
-    already: s.ship.filter(o => other.has(o.leadId)).map(o => o.leadId), extra: [...mine].filter(id => !on.has(id)) };
+  return { mode, n: pick.length, nOk: pick.filter(x => x.ok).length, nHold: pick.filter(x => !x.ok).length, okIds: pick.filter(x => x.ok).map(x => x.o.leadId),
+    rows: pick.flatMap((x, i) => x.o.rows.map(r => Object.assign({}, r, { seq: i + 1, status: x.ok ? GOSELL_STATUS : GOSELL_HOLD_STATUS, notes: r.first ? [x.tag, r.notes].filter(Boolean).join('; ') : '' }))),
+    approve: s.ship.map(o => o.leadId).filter(id => (other.has(id) || mine.has(id)) && !okd.has(id)),
+    stop: (log(day).ok || []).filter(id => live.has(id) && !on.has(id)), cancel: [...new Set(cancel)] };
 }
 const shipDayFull = d => `วัน${GOSELL_TH_WD_FULL[new Date(d + 'T00:00:00Z').getUTCDay()]}ที่ ${gosellThShort(d)} ${Number(d.slice(0, 4)) + 543}`;
 // หน้าที่พิมพ์ (A4) — ไม่มีเบอร์ / ที่อยู่ เพราะอยู่บนใบปะหน้าแล้ว
@@ -14384,10 +14400,11 @@ function renderShipSheet(){
   const day = shipDaySel, cut = gosellAddDays(today, -GOSELL_AHEAD_DAYS), recent = (DATA.historyLeads || []).filter(l => String(l.__date || '') >= cut);
   const orders = shipOrders(recent, DATA.historyProducts || [], DATA.contactAccountByLead, mcRepeatCtx(), id => pkGoneNow().get(id));
   const of = d => shipSheet(orders, d, st.pick[d] || {}, st.printed), s = of(day), rec = st.printed[day] && st.printed[day].at ? st.printed[day] : null, locked = !!(window.HylmeVault && HylmeVault.isLocked());
-  const file = shipFile(orders, s, day, st.printed);
+  const gone = pkGoneNow(), alive = new Set((DATA.historyLeads || []).map(l => l['Lead ID']).filter(id => !gone.get(id)));
+  const file = shipFile(orders, s, day, st.printed, gosellAddDays(SHIP_FILE_FROM, -1), alive), nos = a => a.map(id => esc(id.replace(/^PK-/, ''))).join(', ');
   const rc = shipRecon(recent, orders, s, day, id => pkGoneNow().get(id)), yday = gosellAddDays(day, -1), pre = {};
   orders.filter(o => o.orderDate === yday || o.shipOn === day).forEach(o => o.items.forEach(i => { const p = { 'Product Code': i.sku, 'Product Name': i.name }; if(isPreorderItem(p)) pre[i.sku] = { name: i.name, on: isSkuApproved(p) }; }));
-  SHIP_NOW = { day, s, orders };
+  SHIP_NOW = { day, s, orders, alive };
   GOSELL_MAIL = shipSheetReport(s, day);
   document.getElementById('gosellTitle').textContent = 'ใบส่งของ ' + shipDayFull(day);
   document.getElementById('gosellSub').textContent = 'ออเดอร์ที่ยืนยันเมื่อวาน + ที่นัดส่งวันนี้ · ตัดใบที่ยกเลิกแล้ว · พิมพ์ให้คนแพ็ก / ขนส่งนับเช็ก';
@@ -14406,14 +14423,18 @@ function renderShipSheet(){
     + (savedAt < Date.parse(day + 'T00:00:00+07:00') && day <= today ? warn('⏳ ข้อมูลรอบล่าสุดบันทึกก่อนหมดวันเมื่อวาน ออเดอร์ช่วงดึกอาจยังไม่ครบ — รอให้ดึง Pancake รอบเช้าก่อนพิมพ์') : '')
     + (s.dropped.length ? warn(`🚫 ยกเลิกหลังพิมพ์ ${fmtNum(s.dropped.length)} ใบ — ดึงกล่องออก: ${s.dropped.map(esc).join(', ')}`) : '')
     + (later.length ? warn(`➕ ${fmtNum(later.length)} ใบเข้ามาหลังพิมพ์: ${later.map(o => esc(String(o.orderNo))).join(', ')} — พิมพ์ใหม่แทนใบเดิม`) : '')
-    + (file.extra.length ? warn(`🚫 อยู่ในไฟล์ GoSell ที่โหลดไปแล้ว แต่ไม่อยู่ในใบส่งของ ${fmtNum(file.extra.length)} ใบ — ไปยกเลิกใน GoSell: ${file.extra.map(esc).join(', ')}`) : '')
-    + (file.already.length ? warn(`ℹ อยู่ในไฟล์ GoSell ของวันอื่นแล้ว ไม่ใส่ไฟล์ซ้ำ: ${file.already.map(esc).join(', ')} — ใช้ใบปะหน้าเดิม`) : '')
+    + (day !== today ? warn(`👀 กำลังดูใบของวันที่ส่ง ${gosellThShort(day)} (ออเดอร์ที่ยืนยัน ${gosellThShort(yday)}) — ไม่ใช่ของวันนี้ <button type="button" class="table-toggle" data-gsshipday="${today}">ไปใบของวันนี้</button>`) : '')
+    + (file.stop.length ? warn(`✋ อย่าอนุมัติใน GoSell ${fmtNum(file.stop.length)} ใบ (อัปไปแล้ว แต่เอาออกจากใบส่งของ): ${nos(file.stop)}`) : '')
+    + (file.cancel.length ? warn(`🚫 อัปเข้า GoSell ไปแล้ว แต่ยกเลิกใน Pancake ${fmtNum(file.cancel.length)} ใบ — ไปยกเลิกใน GoSell: ${nos(file.cancel)} <button type="button" class="table-toggle" data-gsshipdone="1">ยกเลิกแล้ว</button>`) : '')
     + (shipMsg ? warn(esc(shipMsg)) : '')
     + `<div class="gs-tiles">${tile('ต้องส่ง', fmtNum(s.ship.length), `${fmtNum(s.units)} ชิ้น`, 'pos')}${tile('COD', '฿' + fmtNum(s.cod), `${fmtNum(s.codN)} ใบ · โอนแล้ว ${fmtNum(s.paidN)} ใบ`)}
       ${tile('นัดส่งวันหลัง', fmtNum(nUp), s.upcoming.slice(0, 4).map(u => `${gosellThShort(u.day)} = ${u.n}`).join(' · ') || 'ไม่มี')}${tile('เช็กก่อน', fmtNum(s.check.length), s.check.length ? 'ยังไม่อยู่ในใบส่งของ' : 'ไม่มี', s.check.length ? 'neg' : '')}</div>`
     + `<div style="border:1px solid var(--border);border-radius:14px;padding:12px 14px;background:var(--surface-2);font-size:13px;line-height:1.9;margin-bottom:10px;"><b>ยืนยันเมื่อวาน (${gosellThShort(yday)}) ${fmtNum(rc.total)} ใบ</b> = ${rc.groups.map(x => `${x.label} <b>${fmtNum(x.n)}</b>`).join(' + ') || '0'}
         <br><b>ใบส่งของ ${fmtNum(s.ship.length)} ใบ</b> = จากเมื่อวาน ${fmtNum(s.ship.length - rc.fromBefore)} + สั่งก่อนหน้านั้น ${fmtNum(rc.fromBefore)}
         ${rc.groups.some(x => x.key !== 'ship') ? `<details${shipWhyOpen ? ' open' : ''} id="shipWhy"><summary style="cursor:pointer;color:var(--series-1);">ดูว่าใบไหนไม่อยู่ในใบส่งของ เพราะอะไร (${fmtNum(rc.groups.filter(x => x.key !== 'ship').reduce((a, x) => a + x.n, 0))})</summary>${rc.groups.filter(x => x.key !== 'ship').map(x => `<div><b>${x.label}</b>: ${x.list.map(o => esc(String(o.no)) + (o.why && !['mkp', 'gone'].includes(x.key) ? ` <span class="gs-muted">(${esc(o.why)})</span>` : '')).join(', ')}</div>`).join('')}</details>` : ''}</div>`
+    + (day >= SHIP_FILE_FROM && day <= today ? `<div style="border:1px solid var(--border);border-radius:14px;padding:12px 14px;background:var(--surface-2);font-size:13px;line-height:1.9;margin-bottom:10px;"><b>GoSell: อนุมัติเฉพาะ ${fmtNum(s.ship.length)} ใบในใบส่งของ</b> ที่เหลือปล่อยรอไว้
+        <br>ไฟล์${file.mode === 'more' ? 'ที่เพิ่ม' : 'วันนี้'} ${fmtNum(file.n)} ใบ = [ส่งได้] อนุมัติเลย ${fmtNum(file.nOk)} + ยังไม่ต้องอนุมัติ ${fmtNum(file.nHold)}
+        ${file.approve.length ? `<br><b>ถึงวันส่งแล้ว อยู่ใน GoSell อยู่แล้ว ${fmtNum(file.approve.length)} ใบ</b> — ค้นเลขแล้วกดอนุมัติ: ${nos(file.approve)}` : ''}</div>` : '')
     + (Object.keys(pre).length ? `<div class="gs-hint" style="margin:0 0 8px;">พรีออเดอร์ — ของเข้าแล้วติ๊ก (มีผลกับใบของเมื่อวานและใบที่นัดส่งวันนี้ · ใบเก่ากว่านั้นใส่เลขเพิ่มเอง): ${Object.entries(pre).map(([k, v]) => `<label style="margin-right:12px;white-space:nowrap;"><input type="checkbox" data-gssku="${esc(k)}" ${v.on ? 'checked' : ''}> ${esc(v.name)}</label>`).join('')}</div>` : '')
     + (s.upcoming.length > 4 ? `<div class="gs-hint">นัดส่งวันหลังทั้งหมด: ${s.upcoming.map(u => `${gosellThShort(u.day)} = ${u.n}`).join(' · ')}</div>` : '')
     + `<div class="gs-hint">ยังไม่มีวันส่ง: รอลูกค้านัดวัน ${fmtNum(s.noDate)} · รอของเข้า ${fmtNum(s.waitStock)} (30 วันล่าสุด อาจมีใบที่ส่งไปแล้วปนอยู่) — ใส่ "จัดส่ง 21 ธ.ค." ในหมายเหตุ Pancake แล้วจะขึ้นวันนั้นเอง${s.gift ? ` · 🎁 กระเช้า 1,590 อีก ${fmtNum(s.gift)} ใบ แยกปุ่มด้านบน` : ''}</div>
@@ -14431,18 +14452,24 @@ function renderShipSheet(){
   const g = document.getElementById('btnExportGoSellHold');
   g.style.display = ''; g.classList.remove('primary'); g.disabled = !file.n || locked || day > today || day < SHIP_FILE_FROM; g.style.opacity = g.disabled ? .5 : 1;
   g.textContent = file.mode === 'more' ? `⬇ ไฟล์ GoSell เฉพาะที่เพิ่ม (${fmtNum(file.n)})` : file.mode === 'again' ? '⬇ ไฟล์ GoSell เดิมอีกครั้ง (อย่าอัปซ้ำ)' : `⬇ ไฟล์ GoSell (${fmtNum(file.n)})`;
-  g.title = day < SHIP_FILE_FROM ? 'วันนี้อัปเข้า GoSell แบบเดิมไปแล้ว' : 'ออเดอร์ชุดเดียวกับใบส่งของ ใช้ทำใบปะหน้า';
+  g.title = day < SHIP_FILE_FROM ? 'วันนี้อัปเข้า GoSell แบบเดิมไปแล้ว' : 'ทุกออเดอร์ของวัน — อนุมัติเฉพาะใบที่ขึ้นต้นหมายเหตุว่า [ส่งได้]';
   const b = document.getElementById('btnExportGoSell'); b.classList.add('primary'); b.textContent = `🖨 พิมพ์ใบส่งของ (${fmtNum(s.ship.length)})`; b.disabled = !s.ship.length || locked || day > today; b.style.opacity = b.disabled ? .5 : 1;
 }
 function shipFileExport(){
   if(!SHIP_NOW || (window.HylmeVault && HylmeVault.isLocked())) return;
-  const { day, s, orders } = SHIP_NOW, st = shipStore(), f = shipFile(orders, s, day, st.printed);
+  const { day, s, orders, alive } = SHIP_NOW, st = shipStore(), f = shipFile(orders, s, day, st.printed, gosellAddDays(SHIP_FILE_FROM, -1), alive);
   if(!f.rows.length || day > ymd(new Date()) || day < SHIP_FILE_FROM) return;
   gosellWriteFile(f.rows, gosellFileName(day, day).replace('HYLME_Gift1590', 'HYLME_GoSell').replace('.xlsx', f.mode === 'more' ? '_ADD.xlsx' : '.xlsx').replace('GoSell_', 'GoSell_SHIP_'));
   const r = st.printed[day] || { at: 0, ids: [] };
-  st.printed[day] = Object.assign(r, { file: [...new Set([...(r.file || []), ...f.rows.map(x => x.leadId)])] });
+  st.printed[day] = Object.assign(r, { file: [...new Set([...(r.file || []), ...f.rows.map(x => x.leadId)])], ok: [...new Set([...(r.ok || []), ...(f.mode === 'again' ? [] : f.okIds)])] });
   if(!shipStoreSave(st)) alert('เครื่องนี้จำไม่ได้ว่าโหลดไฟล์แล้ว (พื้นที่เบราว์เซอร์เต็มหรือถูกปิด) — จดไว้ว่าโหลดของวันที่ ' + gosellThShort(day) + ' แล้ว');
   renderGoSellCard();
+}
+function shipCancelDone(){
+  if(!SHIP_NOW) return;
+  const st = shipStore(), live = SHIP_NOW.alive;
+  Object.values(st.printed).forEach(r => { if(r.file) r.done = r.file.filter(id => !live.has(id)); });
+  shipStoreSave(st); renderGoSellCard();
 }
 function shipAddOrder(){
   const raw = document.getElementById('shipAdd').value.trim(), no = raw.replace(/^pk[\s-]*/i, ''), id = /^\d+$/.test(no) ? 'PK-' + no : raw;
@@ -14715,6 +14742,7 @@ function gosellWire(){
     }
     else if(t.dataset.gsshipday){ shipDaySel = t.dataset.gsshipday; shipMsg = ''; renderGoSellCard(); }
     else if(t.dataset.gsshipadd) shipAddOrder();
+      else if(t.dataset.gsshipdone) shipCancelDone();
     else if(t.dataset.gsday){ gosellDay = t.dataset.gsday; renderGoSellCard(); }
     else if(t.dataset.gsdone){
       const log = gosellDayLog(), r = log[t.dataset.gsdoneday];
