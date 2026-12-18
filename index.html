@@ -9423,7 +9423,9 @@ function buildGoSellRows(leads, products, contactAccountByLead, repeatCtx, perio
     const shipDate = gosellNoteShipDate(adminNote, orderDate);
     const scheduled = !!shipDate && shipDate > orderDate;
     const noDate = !shipDate && adminNote.includes('จัดส่ง');
-    const shipDay = scheduled ? shipDate : orderDate;
+    // period.byOrderDay (หน้าแบบ MC — owner 18 ธ.ค. 69: "ไม่ต้องรวมจัดส่งตามวัน ผมจัดการเอง"): ขึ้นตามวันที่สั่งเท่านั้น ใบที่นัดวันส่งไม่ลงไฟล์
+    const byOrderDay = !!(period && period.byOrderDay);
+    const shipDay = scheduled && !byOrderDay ? shipDate : orderDate;
     const lines = byLead[leadId] || [];
     const all = lines.filter(p => p['Product Code']);
     // ก่อน GOSELL_ALL_FROM: เหลือส่งเฉพาะออเดอร์ที่ MC ถือไว้ (มีพรีออเดอร์) — ทั้งออเดอร์ (owner 15 ธ.ค. 69)
@@ -9438,6 +9440,7 @@ function buildGoSellRows(leads, products, contactAccountByLead, repeatCtx, perio
     const fromPeriod = !period || period.has(orderDate);
     let kind = '';
     if(!period) kind = 'row';
+    else if(byOrderDay) kind = period.has(orderDate) ? 'row' : '';
     else if(noDate) kind = period.has(orderDate) || (orderDate <= period.last && gosellDaysBetween(orderDate, period.last) <= GOSELL_NODATE_DAYS) ? 'row' : '';
     else if(period.has(shipDay)) kind = 'row';
     else if(scheduled && shipDay > period.last && orderDate <= period.last && gosellDaysBetween(orderDate, period.last) <= GOSELL_AHEAD_DAYS) kind = 'later';
@@ -9484,6 +9487,7 @@ function buildGoSellRows(leads, products, contactAccountByLead, repeatCtx, perio
     if(rep && rep.hold) why.push('ลูกค้าสั่งซ้ำ (สินค้าเดิม)');
     const heldSku = [...new Set(go.filter(p => !isSkuApproved(p)).map(p => String(p['Product Code'] || '').trim().toUpperCase()))];
     if(heldSku.length) why.push('จอง ' + heldSku.map(k => gosellProductName(k, go.find(p => String(p['Product Code'] || '').trim().toUpperCase() === k))).join(', '));
+    if(byOrderDay && scheduled) why.push('นัดส่ง ' + gosellThShort(shipDate) + ' (จัดการเอง)');
     const hold = noDate || why.length > 0;
     const ov = confirmOf ? confirmOf(leadId) : undefined;
     const confirmed = side ? false : typeof ov === 'boolean' ? ov : !hold;
@@ -14342,7 +14346,7 @@ function gosellRange(){
 function gosellBuilt(){
   const [from, to] = gosellRange();
   return buildGoSellRows(DATA.historyLeads || [], DATA.historyProducts || [], DATA.contactAccountByLead, mcRepeatCtx(),
-    { has: d => d >= from && d <= to, first: from, last: to }, id => gosellConfirm[id], r => !gosellExcludedReps.has(r),
+    { has: d => d >= from && d <= to, first: from, last: to, byOrderDay: gosellMode === 'range' }, id => gosellConfirm[id], r => !gosellExcludedReps.has(r),
     gosellMode === 'gift' ? 'gift' : 'nogift', id => pkGoneNow().get(id));
 }
 function renderGoSellRepFilter(counts){
@@ -14628,7 +14632,7 @@ function renderGoSellCard(){
   document.getElementById('gsFrom').value = from;
   document.getElementById('gsTo').value = to;
   document.getElementById('gosellSub').textContent = gift ? `${label} · เฉพาะกระเช้า Olive 4 ขวด 1,590 · ไฟล์แยก ไม่ส่งเข้า GoSell`
-    : `${label} · ${b.scope} · ไม่รวมกระเช้า 1,590 · ออเดอร์ขึ้นตามวันส่งจริง · ไฟล์มีเฉพาะออเดอร์ที่พร้อมส่ง`;
+    : `${label} · ${b.scope} · ไม่รวมกระเช้า 1,590 · ${gosellMode === 'range' ? 'ออเดอร์ขึ้นตามวันที่สั่ง · ใบที่นัดวันส่งไม่ลงไฟล์ (จัดการเอง)' : 'ออเดอร์ขึ้นตามวันส่งจริง'} · ไฟล์มีเฉพาะออเดอร์ที่พร้อมส่ง`;
   renderGoSellRepFilter(b.repCounts);
   renderGoSellSkuFilter(b);
   GOSELL_MAIL = gosellMail(b, { from, to, gift, shipFile: gosellFileName(from, to), holdFile: gosellFileName(from, to, true) });

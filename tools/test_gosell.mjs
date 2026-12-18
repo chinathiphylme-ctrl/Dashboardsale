@@ -226,6 +226,18 @@ ok(b9m.mc.length === 0 && ctx.F(b9m.rows).length === 2 && b9m.rows[0].confirmed 
 const b9g = ctx.B([lead('PK-509', 'Facebook, COD', { __cod: 1440, __disc: 0, __date: D9 })], [item('PK-509', 'HM-OL-01', 2, 450)], cab11(['PK-509']), null, P9, () => true, null, undefined, () => 'cancelled');
 ok(b9g.mc.length === 0 && b9g.gone.length === 1 && ctx.F(b9g.rows).length === 0, 'cancelled MC era order: never in the file even when moved');
 ok(ctx.B([lead('PK-510', 'Facebook, COD', { __cod: 1440, __disc: 0, __date: D9 })], [item('PK-510', 'HM-OL-01', 2, 450)], cab11(['PK-510']), null, P11).mc.length === 0, 'MC era order outside the chosen days: not listed');
+// ---- by order day (owner 18 Dec 2026, MC style: "no scheduled days, I handle those myself") ----
+vm.runInContext("GOSELL_ALL_FROM = '2026-12-01'", ctx);
+{ const D = '2026-12-17', PO = { has: (d) => d === D, first: D, last: D, byOrderDay: true }, PS = { has: (d) => d === D, first: D, last: D };
+  const LS = [lead('PK-701', 'Facebook, COD', { __cod: 990, __disc: 0, __date: D }), lead('PK-702', 'Facebook, COD', { __cod: 990, __disc: 0, __date: D, 'Internal Notes': 'จัดส่ง 21 ธ.ค.' }),
+    lead('PK-703', 'Facebook, COD', { __cod: 990, __disc: 0, __date: '2026-12-11', 'Internal Notes': 'จัดส่ง 17 ธ.ค.' }), lead('PK-704', 'Facebook, COD', { __cod: 990, __disc: 0, __date: '2026-12-12', 'Internal Notes': 'จัดส่ง 25 ธ.ค.' }),
+    lead('PK-705', 'Facebook, COD', { __cod: 990, __disc: 0, __date: '2026-12-10', 'Internal Notes': 'รอคอนเฟิร์มวันจัดส่ง' })];
+  const IS = LS.map((l) => item(l['Lead ID'], 'HM-OL-01', 2, 450)), cabS = cab11(LS.map((l) => l['Lead ID']));
+  const bo = ctx.B(LS, IS, cabS, null, PO), bs = ctx.B(LS, IS, cabS, null, PS), on = (b) => ids(ctx.F(b.rows));
+  ok(on(bo) === 'PK-701' && on(bs) === 'PK-701,PK-703', 'by order day: only orders of that day ship, a scheduled one due today does not come in: ' + on(bo));
+  const r702 = bo.rows.find((x) => x.leadId === 'PK-702' && x.first);
+  ok(r702 && !r702.confirmed && /นัดส่ง 21 ธ.ค. \(จัดการเอง\)/.test(r702.why), 'scheduled order of that day: held, not in the file: ' + (r702 && r702.why));
+  ok(bo.later.length === 0 && bs.later.length === 2 && !bo.rows.some((x) => ['PK-703', 'PK-704', 'PK-705'].includes(x.leadId)), 'by order day: older scheduled / waiting orders are not pulled into the day'); }
 vm.runInContext("GOSELL_ALL_FROM = '2026-12-01'", ctx);
 
 // ---- pre-orders before GOSELL_ALL_FROM (owner 15 Dec 2026): MC held them (MC no longer used) -> whole order, held until the product is ticked ----
@@ -320,7 +332,7 @@ ok(/gosellExcludedReps\.has\(r\)/.test(html), 'own rep filter');
 ok(/writeText\(GOSELL_MAIL\[part\]\)/.test(html) && html.includes('id="gsOpsSubject"'), 'copy buttons for the mail subject and body');
 ok(!/_Olive\.xlsx/.test(html) && /gosellSub'\)\.textContent = gift \?[\s\S]{0,200}: `\$\{label\} · \$\{b\.scope\}/.test(html), 'card label = range + scope (no fixed "Olive")');
 // ---- MC-style card (owner 15 Dec 2026): own date range, product ticks ship / hold, remembered on this device ----
-ok(/\{ has: d => d >= from && d <= to, first: from, last: to \}/.test(html), 'card reads a date range (from..to), not one day');
+ok(/\{ has: d => d >= from && d <= to, first: from, last: to[,}]/.test(html), 'card reads a date range (from..to), not one day');
 ok(/data-gssku=/.test(html) && /mcApproval\[t\.dataset\.gssku\] = t\.checked; gosellSaveSku\(\)/.test(html), 'product ticks set ship / hold and are saved');
 ok(/localStorage\.getItem\(GOSELL_SKU_KEY\)/.test(html), 'product ticks loaded back on this device');
 ok(/data-gsq="today"/.test(html) && /data-gsq="7"/.test(html) && /data-gsq="month"/.test(html), 'quick range buttons');
