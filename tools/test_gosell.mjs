@@ -218,6 +218,14 @@ const b10r = ctx.B([lead('PK-507', 'Facebook, COD', { __cod: 1440, __disc: 0 })]
 ok(b10r.rows.length === 2 && b10r.nSplit === 0 && b10r.scope === 'ทุกสินค้า', 'real rule: the 10 Dec tab has every product (mixed order whole)');
 const b9 = ctx.B([lead('PK-508', 'Facebook, COD', { __cod: 1440, __disc: 0, __date: D9 })], [item('PK-508', 'HM-OL-01', 2, 450), item('PK-508', 'HM-GC-01', 1, 490)], cab11(['PK-508']), null, P9);
 ok(b9.rows.length === 0 && b9.scope === 'เฉพาะออเดอร์พรีออเดอร์ (ก่อน 10 ธ.ค.)', 'real rule: 9 Dec is done except pre-orders: ' + b9.scope);
+// ---- MC era (owner 18 Dec 2026: PK-11753 of 7 Dec never shipped): orders before the start are listed as 'mc', not in the file, move = ship whole ----
+ok(b9.mc.length === 1 && b9.mc[0].leadId === 'PK-508' && b9.mc[0].cod === 1440 && b9.mc[0].items.join() === 'HM-OL-01 × 2,HM-GC-01 × 1', 'MC era order is listed with its items and COD');
+ok(ctx.ST(b9).mc.length === 1 && ctx.F(b9.rows).length === 0, 'MC era order is counted but not in the file');
+const b9m = ctx.B([lead('PK-508', 'Facebook, COD', { __cod: 1440, __disc: 0, __date: D9 })], [item('PK-508', 'HM-OL-01', 2, 450), item('PK-508', 'HM-GC-01', 1, 490)], cab11(['PK-508']), null, P9, (id) => (id === 'PK-508' ? true : undefined));
+ok(b9m.mc.length === 0 && ctx.F(b9m.rows).length === 2 && b9m.rows[0].confirmed && b9m.rows[0].cod === 1440 && /ช่วง MC/.test(b9m.rows[0].notes), 'moved by hand -> whole order in the file, note says MC era: ' + b9m.rows[0].notes);
+const b9g = ctx.B([lead('PK-509', 'Facebook, COD', { __cod: 1440, __disc: 0, __date: D9 })], [item('PK-509', 'HM-OL-01', 2, 450)], cab11(['PK-509']), null, P9, () => true, null, undefined, () => 'cancelled');
+ok(b9g.mc.length === 0 && b9g.gone.length === 1 && ctx.F(b9g.rows).length === 0, 'cancelled MC era order: never in the file even when moved');
+ok(ctx.B([lead('PK-510', 'Facebook, COD', { __cod: 1440, __disc: 0, __date: D9 })], [item('PK-510', 'HM-OL-01', 2, 450)], cab11(['PK-510']), null, P11).mc.length === 0, 'MC era order outside the chosen days: not listed');
 vm.runInContext("GOSELL_ALL_FROM = '2026-12-01'", ctx);
 
 // ---- pre-orders before GOSELL_ALL_FROM (owner 15 Dec 2026): MC held them (MC no longer used) -> whole order, held until the product is ticked ----
