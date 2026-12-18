@@ -17735,7 +17735,7 @@ function cpCompute(scope){
     const info = D.custInfoByKey.get(a.k) || {};
     const ds = daysUpTo(H.get(a.k), ref);
     return { ...a, name:info.name || '', phone:info.phone || '', first:D.firstDateByKey.get(a.k), times:ds.length,
-             isNew:D.firstDateByKey.get(a.k) >= from, status:statusOf(ds[ds.length - 1] || ref) };
+             isNew:ds.length < 2, status:statusOf(ds[ds.length - 1] || ref) };
   });
 
   return { scope, from, to, ref, lastDate, yearFrom, cur, prev, prevLabel, FREQ, SPEND, spendStats, repeaters, baseSize:baseKeys.size,
@@ -17915,7 +17915,7 @@ function renderCustomerPage(){
     </div>
 
     <div class="card" style="margin-bottom:14px;">
-      <div class="card-head"><div><h3>Top 10 ลูกค้าของ${cpEsc(scopeLabel)}</h3><div class="card-sub">เรียงตามยอดซื้อในช่วงที่เลือก (รวม VAT) • ครั้งที่ซื้อ = นับประวัติทั้งหมดถึงสิ้นช่วง</div></div></div>
+      <div class="card-head"><div><h3>Top 10 ลูกค้าของ${cpEsc(scopeLabel)}</h3><div class="card-sub">เรียงตามยอดซื้อในช่วงที่เลือก (รวม VAT) • ครั้งที่ซื้อ = นับประวัติทั้งหมดถึงสิ้นช่วง • ลูกค้าเก่า = ซื้อมาแล้ว 2 ครั้งขึ้นไป</div></div></div>
       <div class="scroll-table"><table class="order-table">
         <thead><tr><th>#</th><th>ลูกค้า</th><th>เบอร์โทร</th><th>ประเภท</th><th style="text-align:right">ออเดอร์</th><th style="text-align:right">ยอดซื้อ</th><th style="text-align:right">ซื้อมาแล้ว</th><th>ซื้อครั้งแรก</th><th>สถานะ</th></tr></thead>
         <tbody>${R.top.map((t, i) => `<tr>
